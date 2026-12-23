@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-oxy-blue: #355f8a;
+  --color-oxy-blue-dark: #27486a;
+  --color-oxy-ice: #f0f9ff;
+  --color-oxy-surface: #eaeaea;
+  --color-oxy-border: #f5f5f5;
+  --color-oxy-title: #343434;
+  --color-oxy-body: #616161;
+  --color-whatsapp: #25d366;
+  --color-whatsapp-dark: #1da851;
+  --font-sans: var(--font-roboto), "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #ffffff;
+  color: #343434;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
