@@ -1,16 +1,22 @@
-import { Globe } from "lucide-react";
+import { obtenerConfiguracionGlobal } from "@/modules/settings/application/settings-service";
+import { ContactSettingsForm } from "@/modules/settings/presentation/ContactSettingsForm";
 
-export default function AdminConfiguracionPlaceholderPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AdminConfiguracionPage() {
+  const { redesContacto } = await obtenerConfiguracionGlobal();
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-oxy-ice text-oxy-blue">
-        <Globe className="h-6 w-6" />
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-oxy-title">Mis Redes Sociales y Contacto</h1>
+        <p className="mt-1 text-sm text-oxy-body">
+          Todos los iconos, el aviso superior y el pie de página apuntarán a tus canales oficiales
+          en Ecuador.
+        </p>
       </div>
-      <h1 className="text-xl font-bold text-oxy-title">Mis Redes y Contacto</h1>
-      <p className="mx-auto max-w-md text-sm text-oxy-body">
-        Aquí actualizarás tu aviso superior, iconos de Instagram/TikTok/Facebook y datos de contacto
-        en Ecuador (siguiente fase: Fase 2).
-      </p>
+
+      <ContactSettingsForm inicial={redesContacto} />
     </div>
   );
 }

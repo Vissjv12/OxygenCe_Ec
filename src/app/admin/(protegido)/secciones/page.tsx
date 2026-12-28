@@ -1,16 +1,22 @@
-import { LayoutGrid } from "lucide-react";
+import { listarSeccionesConElementos } from "@/modules/sections/application/sections-service";
+import { SectionsManager } from "@/modules/sections/presentation/SectionsManager";
 
-export default function AdminSeccionesPlaceholderPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AdminSeccionesPage() {
+  const secciones = await listarSeccionesConElementos();
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-oxy-ice text-oxy-blue">
-        <LayoutGrid className="h-6 w-6" />
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-oxy-title">Partes de mi Página</h1>
+        <p className="mt-1 text-sm text-oxy-body">
+          Enciende o apaga cada bloque con un clic, cambia su orden y personaliza contenidos como
+          <strong> Tratamientos — Oxygen Ecuador</strong> con sus fotos, descripción y botón.
+        </p>
       </div>
-      <h1 className="text-xl font-bold text-oxy-title">Partes de mi Página</h1>
-      <p className="mx-auto max-w-md text-sm text-oxy-body">
-        Aquí encenderás o apagarás cada bloque de tu página (incluyendo Tratamientos — Oxygen
-        Ecuador) con interruptores visuales (siguiente fase: Fase 2).
-      </p>
+
+      <SectionsManager secciones={secciones} />
     </div>
   );
 }
