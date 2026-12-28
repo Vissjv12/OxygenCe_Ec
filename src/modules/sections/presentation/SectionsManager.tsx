@@ -5,13 +5,13 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  EyeOff,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
   Pencil,
   Plus,
   Save,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import type { ImagenElementoJson } from "@/core/db/schema";
@@ -38,38 +38,98 @@ interface FormularioElementoState {
   activo: boolean;
 }
 
-const descripcionAmigablePorClave: Record<string, string> = {
-  anuncio_superior: "Franja azul en la parte más alta de tu página.",
-  hero: "Imágenes grandes principales al abrir tu página.",
-  mas_vendidos: "Muestra automáticamente los productos que marques como destacados.",
-  colecciones_piel: "Círculos visuales para que el cliente elija según su tipo de piel.",
-  bento_destacados: "Bloques fotográficos grandes para resaltar líneas o campañas.",
-  tratamientos_ec:
-    "Apartado especial para mostrar tratamientos (fotos, descripción y botón de redirección).",
-  nosotros: "Sección de respaldo e historia de OxygenCeuticals.",
+const explicacionPorClave: Record<string, { titulo: string; texto: string }> = {
+  anuncio_superior: {
+    titulo: "Barra superior de anuncios",
+    texto:
+      "Muestra una franja azul elegante arriba del logo para destacar envíos a todo el Ecuador o promociones actuales.",
+  },
+  hero: {
+    titulo: "Portada principal (Carrusel)",
+    texto:
+      "Es lo primero que ven tus clientes al entrar. Puedes dejar los diseños base o subir tus propios banners con botón.",
+  },
+  mas_vendidos: {
+    titulo: "Carrusel de Más Vendidos",
+    texto:
+      "Muestra automáticamente los productos que marques con la estrella 'Más vendido' dentro de Mis Productos.",
+  },
+  colecciones_piel: {
+    titulo: "Colecciones por Tipo de Piel",
+    texto:
+      "Cuatro círculos visuales para que tus clientes filtren de inmediato por Piel Seca, Madura, Sensible o Post-Procedimiento.",
+  },
+  bento_destacados: {
+    titulo: "Destacados Visuales (Bloques grandes)",
+    texto:
+      "Cuadrícula editorial estilo OxygenCeuticals para guiar hacia las líneas principales y contacto directo en Ecuador.",
+  },
+  tratamientos_ec: {
+    titulo: "Tratamientos — Oxygen Ecuador",
+    texto:
+      "Activa un apartado dedicado a tus tratamientos con galería de fotos, descripción clara y botón hacia WhatsApp o enlace externo.",
+  },
+  nosotros: {
+    titulo: "Sección Nosotros",
+    texto:
+      "Bloque de respaldo clínico que explica el origen coreano de la marca y refuerza la confianza del comprador ecuatoriano.",
+  },
 };
 
-export function SectionsManager({ secciones }: { secciones: SeccionConElementos[] }) {
+export function SectionsManager({ secciones: seccionesIniciales }: { secciones: SeccionConElementos[] }) {
   const [pendiente, iniciarTransicion] = useTransition();
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const [secciones, setSecciones] = useState<SeccionConElementos[]>(seccionesIniciales);
+  const [enfocadaId, setEnfocadaId] = useState<string>(seccionesIniciales[0]?.id ?? "");
   const [abiertaId, setAbiertaId] = useState<string | null>(null);
   const [editandoElemento, setEditandoElemento] = useState<FormularioElementoState | null>(null);
   const [textosEditados, setTextosEditados] = useState<
     Record<string, { titulo: string; subtitulo: string }>
   >({});
 
+  const seccionEnfocada =
+    secciones.find((s) => s.id === enfocadaId) ?? secciones[0] ?? null;
+
+  const activasCount = secciones.filter((s) => s.habilitada).length;
+
   const mostrarAviso = (exito: boolean, texto: string) => {
     setAviso({ tipo: exito ? "ok" : "error", texto });
   };
 
   const manejarToggle = (sec: SeccionConElementos) => {
+    const nuevoEstado = !sec.habilitada;
+    setEnfocadaId(sec.id);
+    // Actualización optimista para que la vista previa reaccione al instante
+    setSecciones((prev) =>
+      prev.map((item) => (item.id === sec.id ? { ...item, habilitada: nuevoEstado } : item))
+    );
+
     iniciarTransicion(async () => {
-      const res = await accionAlternarSeccion(sec.id, !sec.habilitada);
+      const res = await accionAlternarSeccion(sec.id, nuevoEstado);
       mostrarAviso(res.exito, res.mensaje);
+      if (!res.exito) {
+        setSecciones((prev) =>
+          prev.map((item) => (item.id === sec.id ? { ...item, habilitada: sec.habilitada } : item))
+        );
+      }
     });
   };
 
   const manejarMover = (id: string, dir: "subir" | "bajar") => {
+    setEnfocadaId(id);
+    setSecciones((prev) => {
+      const copia = [...prev];
+      const idx = copia.findIndex((s) => s.id === id);
+      const vecino = dir === "subir" ? idx - 1 : idx + 1;
+      if (idx === -1 || vecino < 0 || vecino >= copia.length) return prev;
+      const actualItem = copia[idx];
+      const vecinoItem = copia[vecino];
+      if (!actualItem || !vecinoItem) return prev;
+      copia[idx] = vecinoItem;
+      copia[vecino] = actualItem;
+      return copia;
+    });
+
     iniciarTransicion(async () => {
       const res = await accionMoverSeccion(id, dir);
       mostrarAviso(res.exito, res.mensaje);
@@ -81,6 +141,13 @@ export function SectionsManager({ secciones }: { secciones: SeccionConElementos[
       titulo: sec.titulo,
       subtitulo: sec.subtitulo ?? "",
     };
+    setSecciones((prev) =>
+      prev.map((item) =>
+        item.id === sec.id
+          ? { ...item, titulo: valores.titulo, subtitulo: valores.subtitulo || null }
+          : item
+      )
+    );
     iniciarTransicion(async () => {
       const res = await accionGuardarTextosSeccion({
         id: sec.id,
@@ -127,6 +194,7 @@ export function SectionsManager({ secciones }: { secciones: SeccionConElementos[
       mostrarAviso(res.exito, res.mensaje);
       if (res.exito) {
         setEditandoElemento(null);
+        window.location.reload();
       }
     });
   };
@@ -136,15 +204,30 @@ export function SectionsManager({ secciones }: { secciones: SeccionConElementos[
     iniciarTransicion(async () => {
       const res = await accionEliminarElementoSeccion(elementoId);
       mostrarAviso(res.exito, res.mensaje);
+      if (res.exito) {
+        setSecciones((prev) =>
+          prev.map((sec) => ({
+            ...sec,
+            elementos: sec.elementos.filter((e) => e.id !== elementoId),
+          }))
+        );
+      }
     });
   };
+
+  const infoActiva = seccionEnfocada
+    ? (explicacionPorClave[seccionEnfocada.clave] ?? {
+        titulo: seccionEnfocada.titulo,
+        texto: "Bloque configurable de tu página web.",
+      })
+    : null;
 
   return (
     <div className="space-y-4">
       {aviso && (
         <div
           role="alert"
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
             aviso.tipo === "ok"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-red-200 bg-red-50 text-red-700"
@@ -155,381 +238,561 @@ export function SectionsManager({ secciones }: { secciones: SeccionConElementos[
         </div>
       )}
 
-      <div className="space-y-3">
-        {secciones.map((sec, idx) => {
-          const abierta = abiertaId === sec.id;
-          const textos = textosEditados[sec.id] ?? {
-            titulo: sec.titulo,
-            subtitulo: sec.subtitulo ?? "",
-          };
-          const permiteElementos = sec.tipoModulo !== "anuncio" && sec.tipoModulo !== "catalogo";
+      {/* Split-Screen Dinámico (Izquierda: listado limpio de opciones | Derecha: explicación + vista previa viva) */}
+      <div className="grid items-start gap-8 lg:grid-cols-12">
+        {/* COLUMNA IZQUIERDA: Lista limpia de secciones */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-5 py-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
+                Bloques de tu Portada y Menú
+              </span>
+              <span className="text-[11px] text-oxy-body">
+                Pasa el cursor sobre una fila para previsualizarla
+              </span>
+            </div>
 
-          return (
-            <div
-              key={sec.id}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-oxy-title">{sec.titulo}</h2>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        sec.habilitada
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {sec.habilitada ? (
-                        <>
-                          <Eye className="h-3 w-3" /> Visible
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="h-3 w-3" /> Oculta
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <p className="text-xs text-oxy-body">
-                    {descripcionAmigablePorClave[sec.clave] ??
-                      "Bloque configurable de tu página web."}
-                  </p>
-                </div>
+            <div className="divide-y divide-slate-100">
+              {secciones.map((sec, idx) => {
+                const enfocada = seccionEnfocada?.id === sec.id;
+                const abierta = abiertaId === sec.id;
+                const textos = textosEditados[sec.id] ?? {
+                  titulo: sec.titulo,
+                  subtitulo: sec.subtitulo ?? "",
+                };
+                const permiteElementos =
+                  sec.tipoModulo !== "anuncio" && sec.tipoModulo !== "catalogo";
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Ordenar */}
-                  <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
-                    <button
-                      type="button"
-                      disabled={pendiente || idx === 0}
-                      onClick={() => manejarMover(sec.id, "subir")}
-                      className="cursor-pointer rounded-lg p-1.5 text-oxy-body hover:bg-white hover:text-oxy-blue disabled:cursor-not-allowed disabled:opacity-35"
-                      title="Subir sección"
-                    >
-                      <ArrowUp className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={pendiente || idx === secciones.length - 1}
-                      onClick={() => manejarMover(sec.id, "bajar")}
-                      className="cursor-pointer rounded-lg p-1.5 text-oxy-body hover:bg-white hover:text-oxy-blue disabled:cursor-not-allowed disabled:opacity-35"
-                      title="Bajar sección"
-                    >
-                      <ArrowDown className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  {/* Interruptor Mostrar / Ocultar */}
-                  <button
-                    type="button"
-                    disabled={pendiente}
-                    onClick={() => manejarToggle(sec)}
-                    className={`cursor-pointer rounded-[25px] px-4 py-2 text-xs font-semibold transition ${
-                      sec.habilitada
-                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                        : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                return (
+                  <div
+                    key={sec.id}
+                    onMouseEnter={() => setEnfocadaId(sec.id)}
+                    onClick={() => setEnfocadaId(sec.id)}
+                    className={`border-l-3 transition-colors ${
+                      enfocada
+                        ? "border-l-oxy-blue bg-oxy-ice/45"
+                        : "border-l-transparent bg-white hover:bg-slate-50/70"
                     }`}
                   >
-                    {sec.habilitada ? "Ocultar" : "Mostrar"}
-                  </button>
-
-                  {/* Expandir edición */}
-                  <button
-                    type="button"
-                    onClick={() => setAbiertaId(abierta ? null : sec.id)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-oxy-blue hover:bg-oxy-ice"
-                  >
-                    <span>Personalizar</span>
-                    {abierta ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Panel desplegable de personalización */}
-              {abierta && (
-                <div className="space-y-6 border-t border-slate-100 bg-slate-50/70 p-5">
-                  {/* Textos principales de la sección */}
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-1">
-                      <label className="block text-xs font-semibold text-oxy-title">
-                        Título visible de esta sección
-                      </label>
-                      <input
-                        type="text"
-                        value={textos.titulo}
-                        onChange={(e) =>
-                          setTextosEditados((prev) => ({
-                            ...prev,
-                            [sec.id]: { ...textos, titulo: e.target.value },
-                          }))
-                        }
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="block text-xs font-semibold text-oxy-title">
-                        Subtítulo corto (opcional)
-                      </label>
-                      <input
-                        type="text"
-                        value={textos.subtitulo}
-                        onChange={(e) =>
-                          setTextosEditados((prev) => ({
-                            ...prev,
-                            [sec.id]: { ...textos, subtitulo: e.target.value },
-                          }))
-                        }
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={pendiente}
-                    onClick={() => manejarGuardarTextos(sec)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[25px] bg-oxy-blue px-5 py-2 text-xs font-semibold text-white hover:bg-oxy-blue-dark disabled:opacity-60"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    <span>Guardar título y subtítulo</span>
-                  </button>
-
-                  {/* Tarjetas / Elementos internos (ej. Tratamientos -> fotos, descripción y botón) */}
-                  {permiteElementos && (
-                    <div className="space-y-4 border-t border-slate-200 pt-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-bold text-oxy-title">
-                            Contenido de esta sección ({sec.elementos.length})
-                          </h3>
-                          <p className="text-xs text-oxy-body">
-                            Agrega fotos, descripción y un botón de redirección (WhatsApp o enlace).
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => abrirNuevoElemento(sec.id)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[25px] border border-oxy-blue bg-white px-4 py-2 text-xs font-semibold text-oxy-blue hover:bg-oxy-blue hover:text-white"
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-sm font-semibold ${
+                            enfocada ? "text-oxy-blue" : "text-oxy-title"
+                          }`}
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Agregar contenido</span>
-                        </button>
+                          {sec.titulo}
+                        </p>
                       </div>
 
-                      {sec.elementos.length > 0 && (
-                        <div className="grid gap-3 md:grid-cols-2">
-                          {sec.elementos.map((el) => (
-                            <div
-                              key={el.id}
-                              className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                      <div className="flex items-center gap-3">
+                        {/* Selector segmentado estilo menú de opciones < Oculta | Visible > */}
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={pendiente}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              manejarToggle(sec);
+                            }}
+                            className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white hover:text-oxy-blue"
+                            aria-label={`Alternar ${sec.titulo}`}
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={pendiente}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              manejarToggle(sec);
+                            }}
+                            className="w-24 cursor-pointer text-center"
+                          >
+                            <span
+                              className={`block text-xs font-bold tracking-wide ${
+                                sec.habilitada ? "text-oxy-blue" : "text-slate-400"
+                              }`}
                             >
-                              <div className="space-y-1">
-                                <p className="text-sm font-bold text-oxy-title">{el.titulo}</p>
-                                {el.descripcion && (
-                                  <p className="line-clamp-2 text-xs text-oxy-body">
-                                    {el.descripcion}
-                                  </p>
-                                )}
-                                <p className="text-[11px] font-medium text-oxy-blue">
-                                  Fotos: {el.imagenesJson.length} · Botón:{" "}
-                                  {el.textoBoton || "Sin botón"}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => abrirEditarElemento(el)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-oxy-title hover:bg-oxy-ice"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                  <span>Editar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={pendiente}
-                                  onClick={() => borrarElemento(el.id)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  <span>Quitar</span>
-                                </button>
-                              </div>
+                              {sec.habilitada ? "Visible" : "Oculta"}
+                            </span>
+                            <div className="mt-1 flex justify-center gap-1">
+                              <span
+                                className={`h-1 w-7 rounded-full transition-colors ${
+                                  !sec.habilitada ? "bg-slate-400" : "bg-slate-200"
+                                }`}
+                              />
+                              <span
+                                className={`h-1 w-7 rounded-full transition-colors ${
+                                  sec.habilitada ? "bg-oxy-blue" : "bg-slate-200"
+                                }`}
+                              />
                             </div>
-                          ))}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={pendiente}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              manejarToggle(sec);
+                            }}
+                            className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white hover:text-oxy-blue"
+                            aria-label={`Alternar ${sec.titulo}`}
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
                         </div>
-                      )}
 
-                      {/* Formulario de edición/creación de elemento */}
-                      {editandoElemento && editandoElemento.seccionId === sec.id && (
-                        <div className="space-y-4 rounded-2xl border-2 border-oxy-blue/30 bg-white p-5">
-                          <h4 className="text-sm font-bold text-oxy-blue">
-                            {editandoElemento.id ? "Editar contenido" : "Nuevo contenido"}
-                          </h4>
+                        {/* Orden Subir/Bajar */}
+                        <div className="flex items-center gap-0.5 border-l border-slate-200 pl-2">
+                          <button
+                            type="button"
+                            disabled={pendiente || idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              manejarMover(sec.id, "subir");
+                            }}
+                            className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white hover:text-oxy-blue disabled:opacity-30"
+                            title="Subir posición"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pendiente || idx === secciones.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              manejarMover(sec.id, "bajar");
+                            }}
+                            className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white hover:text-oxy-blue disabled:opacity-30"
+                            title="Bajar posición"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
 
-                          <div className="grid gap-4 md:grid-cols-2">
-                            <div className="space-y-1">
-                              <label className="block text-xs font-semibold text-oxy-title">
-                                Título
-                              </label>
-                              <input
-                                type="text"
-                                value={editandoElemento.titulo}
-                                onChange={(e) =>
-                                  setEditandoElemento({
-                                    ...editandoElemento,
-                                    titulo: e.target.value,
-                                  })
-                                }
-                                placeholder="Ej. Terapia de Oxígeno Facial"
-                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="block text-xs font-semibold text-oxy-title">
-                                Etiqueta corta (opcional)
-                              </label>
-                              <input
-                                type="text"
-                                value={editandoElemento.subtitulo}
-                                onChange={(e) =>
-                                  setEditandoElemento({
-                                    ...editandoElemento,
-                                    subtitulo: e.target.value,
-                                  })
-                                }
-                                placeholder="Ej. Oxygen Ecuador"
-                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                              />
-                            </div>
-                          </div>
+                        {/* Botón Personalizar contenido */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAbiertaId(abierta ? null : sec.id);
+                          }}
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                            abierta
+                              ? "bg-oxy-blue text-white"
+                              : "border border-slate-200 bg-white text-oxy-title hover:border-oxy-blue hover:text-oxy-blue"
+                          }`}
+                        >
+                          <SlidersHorizontal className="h-3 w-3" />
+                          <span>Editar</span>
+                        </button>
+                      </div>
+                    </div>
 
+                    {/* Panel desplegable de edición de textos y elementos */}
+                    {abierta && (
+                      <div className="space-y-5 border-t border-slate-200/70 bg-white px-5 py-5">
+                        <div className="grid gap-3 sm:grid-cols-2">
                           <div className="space-y-1">
                             <label className="block text-xs font-semibold text-oxy-title">
-                              Descripción
+                              Título visible
                             </label>
-                            <textarea
-                              rows={3}
-                              value={editandoElemento.descripcion}
+                            <input
+                              type="text"
+                              value={textos.titulo}
                               onChange={(e) =>
-                                setEditandoElemento({
-                                  ...editandoElemento,
-                                  descripcion: e.target.value,
-                                })
+                                setTextosEditados((prev) => ({
+                                  ...prev,
+                                  [sec.id]: { ...textos, titulo: e.target.value },
+                                }))
                               }
-                              placeholder="Explica en qué consiste este tratamiento o banner..."
-                              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
+                              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
                             />
                           </div>
-
-                          <div className="space-y-1.5">
+                          <div className="space-y-1">
                             <label className="block text-xs font-semibold text-oxy-title">
-                              Fotos
+                              Subtítulo (opcional)
                             </label>
-                            <ImageUploaderField
-                              carpeta={sec.clave === "tratamientos_ec" ? "tratamientos" : "secciones"}
-                              imagenes={editandoElemento.imagenesJson}
-                              onChange={(imagenesJson) =>
-                                setEditandoElemento({ ...editandoElemento, imagenesJson })
+                            <input
+                              type="text"
+                              value={textos.subtitulo}
+                              onChange={(e) =>
+                                setTextosEditados((prev) => ({
+                                  ...prev,
+                                  [sec.id]: { ...textos, subtitulo: e.target.value },
+                                }))
                               }
+                              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
                             />
-                          </div>
-
-                          <div className="grid gap-4 md:grid-cols-3">
-                            <div className="space-y-1">
-                              <label className="block text-xs font-semibold text-oxy-title">
-                                Texto del botón
-                              </label>
-                              <input
-                                type="text"
-                                value={editandoElemento.textoBoton}
-                                onChange={(e) =>
-                                  setEditandoElemento({
-                                    ...editandoElemento,
-                                    textoBoton: e.target.value,
-                                  })
-                                }
-                                placeholder="Ej. Agendar por WhatsApp"
-                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="block text-xs font-semibold text-oxy-title">
-                                ¿A dónde lleva el botón?
-                              </label>
-                              <select
-                                value={editandoElemento.tipoRedireccion}
-                                onChange={(e) =>
-                                  setEditandoElemento({
-                                    ...editandoElemento,
-                                    tipoRedireccion: e.target.value as TipoRedireccion,
-                                  })
-                                }
-                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                              >
-                                <option value="whatsapp">Abrir mi WhatsApp</option>
-                                <option value="url_externa">Enlace externo (https://...)</option>
-                                <option value="ruta_interna">Otra parte de mi página (/productos)</option>
-                              </select>
-                            </div>
-                            <div className="space-y-1">
-                              <label className="block text-xs font-semibold text-oxy-title">
-                                {editandoElemento.tipoRedireccion === "whatsapp"
-                                  ? "Mensaje para WhatsApp"
-                                  : "Dirección de destino"}
-                              </label>
-                              <input
-                                type="text"
-                                value={editandoElemento.urlDestino}
-                                onChange={(e) =>
-                                  setEditandoElemento({
-                                    ...editandoElemento,
-                                    urlDestino: e.target.value,
-                                  })
-                                }
-                                placeholder={
-                                  editandoElemento.tipoRedireccion === "whatsapp"
-                                    ? "Hola, quiero información sobre este tratamiento"
-                                    : editandoElemento.tipoRedireccion === "url_externa"
-                                      ? "https://..."
-                                      : "/productos"
-                                }
-                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-oxy-title outline-none focus:border-oxy-blue"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-3 pt-1">
-                            <button
-                              type="button"
-                              disabled={pendiente}
-                              onClick={guardarElementoActual}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[25px] bg-oxy-blue px-5 py-2 text-xs font-semibold text-white hover:bg-oxy-blue-dark disabled:opacity-60"
-                            >
-                              <Save className="h-3.5 w-3.5" />
-                              <span>Guardar contenido</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditandoElemento(null)}
-                              className="cursor-pointer px-4 py-2 text-xs font-semibold text-oxy-body hover:text-oxy-title"
-                            >
-                              Cancelar
-                            </button>
                           </div>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+
+                        <button
+                          type="button"
+                          disabled={pendiente}
+                          onClick={() => manejarGuardarTextos(sec)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-oxy-blue px-4 py-1.5 text-xs font-semibold text-white hover:bg-oxy-blue-dark disabled:opacity-60"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>Guardar textos</span>
+                        </button>
+
+                        {permiteElementos && (
+                          <div className="space-y-3 border-t border-slate-100 pt-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-oxy-title">
+                                Contenidos / Tarjetas ({sec.elementos.length})
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => abrirNuevoElemento(sec.id)}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-oxy-blue px-3 py-1 text-[11px] font-semibold text-oxy-blue hover:bg-oxy-blue hover:text-white"
+                              >
+                                <Plus className="h-3 w-3" />
+                                <span>Agregar</span>
+                              </button>
+                            </div>
+
+                            {sec.elementos.map((el) => (
+                              <div
+                                key={el.id}
+                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-bold text-oxy-title">
+                                    {el.titulo}
+                                  </p>
+                                  <p className="text-[11px] text-oxy-body">
+                                    {el.imagenesJson.length} foto(s) · Botón:{" "}
+                                    {el.textoBoton || "Ninguno"}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirEditarElemento(el)}
+                                    className="cursor-pointer rounded-lg border border-slate-200 bg-white p-1.5 text-oxy-title hover:border-oxy-blue hover:text-oxy-blue"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={pendiente}
+                                    onClick={() => borrarElemento(el.id)}
+                                    className="cursor-pointer rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+
+                            {editandoElemento && editandoElemento.seccionId === sec.id && (
+                              <div className="space-y-3 rounded-xl border-2 border-oxy-blue/30 bg-oxy-ice/30 p-4">
+                                <p className="text-xs font-bold text-oxy-blue">
+                                  {editandoElemento.id ? "Editar tarjeta" : "Nueva tarjeta"}
+                                </p>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  <input
+                                    type="text"
+                                    value={editandoElemento.titulo}
+                                    onChange={(e) =>
+                                      setEditandoElemento({
+                                        ...editandoElemento,
+                                        titulo: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Título (ej. Terapia de Oxígeno Facial)"
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editandoElemento.subtitulo}
+                                    onChange={(e) =>
+                                      setEditandoElemento({
+                                        ...editandoElemento,
+                                        subtitulo: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Etiqueta (ej. Oxygen Ecuador)"
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+                                  />
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  value={editandoElemento.descripcion}
+                                  onChange={(e) =>
+                                    setEditandoElemento({
+                                      ...editandoElemento,
+                                      descripcion: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Descripción clara para el cliente..."
+                                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+                                />
+                                <ImageUploaderField
+                                  carpeta={
+                                    sec.clave === "tratamientos_ec" ? "tratamientos" : "secciones"
+                                  }
+                                  imagenes={editandoElemento.imagenesJson}
+                                  onChange={(imagenesJson) =>
+                                    setEditandoElemento({ ...editandoElemento, imagenesJson })
+                                  }
+                                />
+                                <div className="grid gap-2.5 sm:grid-cols-3">
+                                  <input
+                                    type="text"
+                                    value={editandoElemento.textoBoton}
+                                    onChange={(e) =>
+                                      setEditandoElemento({
+                                        ...editandoElemento,
+                                        textoBoton: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Texto del botón"
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title"
+                                  />
+                                  <select
+                                    value={editandoElemento.tipoRedireccion}
+                                    onChange={(e) =>
+                                      setEditandoElemento({
+                                        ...editandoElemento,
+                                        tipoRedireccion: e.target.value as TipoRedireccion,
+                                      })
+                                    }
+                                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-oxy-title"
+                                  >
+                                    <option value="whatsapp">Abrir mi WhatsApp</option>
+                                    <option value="url_externa">Enlace externo (https://)</option>
+                                    <option value="ruta_interna">Sección interna (/productos)</option>
+                                  </select>
+                                  <input
+                                    type="text"
+                                    value={editandoElemento.urlDestino}
+                                    onChange={(e) =>
+                                      setEditandoElemento({
+                                        ...editandoElemento,
+                                        urlDestino: e.target.value,
+                                      })
+                                    }
+                                    placeholder={
+                                      editandoElemento.tipoRedireccion === "whatsapp"
+                                        ? "Mensaje automático"
+                                        : "Destino"
+                                    }
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={pendiente}
+                                    onClick={guardarElementoActual}
+                                    className="cursor-pointer rounded-full bg-oxy-blue px-4 py-1.5 text-xs font-semibold text-white hover:bg-oxy-blue-dark"
+                                  >
+                                    Guardar contenido
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditandoElemento(null)}
+                                    className="cursor-pointer px-3 py-1.5 text-xs text-oxy-body hover:text-oxy-title"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          </div>
+        </div>
+
+        {/* COLUMNA DERECHA (STICKY): Explicación dinámica + Vista previa en vivo de la página */}
+        <div className="space-y-4 lg:sticky lg:top-28 lg:col-span-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            {/* 1. Qué hace la opción enfocada */}
+            <div className="min-h-[68px] space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
+                {infoActiva?.titulo ?? "Vista Previa"}
+              </p>
+              <p className="text-xs leading-relaxed text-oxy-body">
+                {infoActiva?.texto}
+              </p>
+            </div>
+
+            {/* 2. Miniatura en vivo de la página OxygenCeuticals Ecuador */}
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-inner">
+              <div className="flex items-center justify-between border-b border-slate-200 bg-slate-100 px-3 py-1.5">
+                <div className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-slate-300" />
+                  <span className="h-2 w-2 rounded-full bg-slate-300" />
+                  <span className="h-2 w-2 rounded-full bg-slate-300" />
+                </div>
+                <span className="text-[10px] font-medium text-slate-500">
+                  Así se verá tu página en vivo
+                </span>
+                <span className="w-6" />
+              </div>
+
+              <div className="max-h-[360px] overflow-y-auto bg-white">
+                {/* Barra superior si está activa */}
+                {secciones.find((s) => s.clave === "anuncio_superior")?.habilitada && (
+                  <div
+                    className={`bg-oxy-blue px-2 py-1 text-center text-[9px] text-white transition ${
+                      seccionEnfocada?.clave === "anuncio_superior"
+                        ? "ring-2 ring-inset ring-amber-300"
+                        : ""
+                    }`}
+                  >
+                    Envíos a todo el Ecuador · Asesoría por WhatsApp
+                  </div>
+                )}
+
+                {/* Encabezado miniatura */}
+                <div className="border-b border-slate-100 px-3 py-2 text-center">
+                  <p className="text-[11px] font-bold text-oxy-blue">OxygenCeuticals</p>
+                  <div className="mt-1 flex justify-center gap-2.5 text-[8px] font-semibold uppercase text-oxy-blue/80">
+                    <span>Inicio</span>
+                    <span>Productos</span>
+                    {secciones.find((s) => s.clave === "tratamientos_ec")?.habilitada && (
+                      <span className="rounded bg-oxy-ice px-1 text-oxy-blue">Tratamientos</span>
+                    )}
+                    {secciones.find((s) => s.clave === "nosotros")?.habilitada && (
+                      <span>Nosotros</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bloques activos en su orden real */}
+                <div className="divide-y divide-slate-100">
+                  {secciones
+                    .filter((s) => s.clave !== "anuncio_superior" && s.habilitada)
+                    .map((sec) => {
+                      const resaltada = seccionEnfocada?.id === sec.id;
+                      const claseResalte = resaltada
+                        ? "ring-2 ring-inset ring-oxy-blue bg-oxy-ice/70"
+                        : "";
+
+                      if (sec.clave === "hero") {
+                        return (
+                          <div
+                            key={sec.id}
+                            className={`bg-gradient-to-r from-[#e5f1fa] to-[#f0f9ff] p-4 ${claseResalte}`}
+                          >
+                            <p className="text-[8px] font-bold uppercase text-oxy-blue">Portada</p>
+                            <p className="mt-0.5 text-xs font-bold text-oxy-title">
+                              Hidrata y revitaliza tu piel con oxígeno
+                            </p>
+                            <span className="mt-2 inline-block rounded-full bg-oxy-blue px-2.5 py-0.5 text-[8px] text-white">
+                              Explorar Catálogo
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      if (sec.clave === "mas_vendidos") {
+                        return (
+                          <div key={sec.id} className={`p-3 ${claseResalte}`}>
+                            <p className="mb-2 text-[9px] font-bold uppercase text-oxy-title">
+                              {sec.titulo}
+                            </p>
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {[1, 2, 3, 4].map((n) => (
+                                <div key={n} className="space-y-1">
+                                  <div className="aspect-square rounded bg-oxy-surface" />
+                                  <div className="h-1.5 w-3/4 rounded bg-slate-200" />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (sec.clave === "colecciones_piel") {
+                        return (
+                          <div key={sec.id} className={`bg-oxy-ice/50 p-3 text-center ${claseResalte}`}>
+                            <p className="mb-2 text-[9px] font-bold uppercase text-oxy-title">
+                              {sec.titulo}
+                            </p>
+                            <div className="flex justify-center gap-3">
+                              {[1, 2, 3, 4].map((n) => (
+                                <div
+                                  key={n}
+                                  className="h-7 w-7 rounded-full border-2 border-white bg-oxy-blue/15"
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (sec.clave === "tratamientos_ec") {
+                        const primerEl = sec.elementos[0];
+                        return (
+                          <div key={sec.id} className={`bg-oxy-ice/60 p-3 ${claseResalte}`}>
+                            <p className="text-[8px] font-bold uppercase text-oxy-blue">
+                              Oxygen Ecuador
+                            </p>
+                            <p className="text-[10px] font-bold text-oxy-title">{sec.titulo}</p>
+                            <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                              <div className="h-10 w-12 shrink-0 rounded bg-oxy-blue/15" />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[9px] font-bold text-oxy-title">
+                                  {primerEl?.titulo ?? "Terapia de Oxígeno Facial"}
+                                </p>
+                                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-oxy-blue px-2 py-0.5 text-[7px] text-white">
+                                  <MessageCircle className="h-2 w-2 text-whatsapp" />
+                                  {primerEl?.textoBoton ?? "Consultar"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={sec.id} className={`p-3 ${claseResalte}`}>
+                          <p className="text-[9px] font-bold uppercase text-oxy-title">
+                            {sec.titulo}
+                          </p>
+                          <div className="mt-1.5 h-8 rounded bg-oxy-blue/15" />
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Barra visual de partes activas (estilo indicador limpio) */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-oxy-title">Partes visibles en tu portada</span>
+                <span className="font-bold text-oxy-blue">
+                  {activasCount} de {secciones.length}
+                </span>
+              </div>
+              <div className="flex gap-1">
+                {secciones.map((s) => (
+                  <span
+                    key={s.id}
+                    className={`h-2 flex-1 rounded-full transition-colors ${
+                      s.habilitada ? "bg-oxy-blue" : "bg-slate-200"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requerirSesionAdmin } from "@/modules/auth/application/session-service";
-import { AdminSidebar } from "@/modules/auth/presentation/AdminSidebar";
+import { AdminTopNav } from "@/modules/auth/presentation/AdminTopNav";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +17,9 @@ export default async function AdminProtegidoLayout({
   const sesion = await requerirSesionAdmin();
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:flex">
-      <AdminSidebar nombreUsuario={sesion.nombre} />
-      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-        <div className="mx-auto max-w-6xl">{children}</div>
-      </main>
+    <div className="min-h-screen bg-[#f6f8fb] text-oxy-title">
+      <AdminTopNav nombreUsuario={sesion.nombre} />
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
     </div>
   );
 }
