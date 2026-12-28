@@ -17,14 +17,17 @@ function crearPool(): Pool {
     );
   }
 
+  const usaSslEnUrl = /sslmode=(require|verify-ca|verify-full)/i.test(connectionString);
+
   return new Pool({
     connectionString,
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    ssl: connectionString.includes("localhost")
-      ? undefined
-      : { rejectUnauthorized: false },
+    ssl:
+      usaSslEnUrl || connectionString.includes("localhost")
+        ? undefined
+        : { rejectUnauthorized: true },
   });
 }
 
