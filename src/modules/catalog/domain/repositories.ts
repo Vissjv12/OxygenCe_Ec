@@ -1,4 +1,10 @@
 import type { TransaccionBD } from "@/core/db";
+import type {
+  DatosGuardarProducto,
+  ProductoAdminListado,
+  ProductoDetalleCompleto,
+  TaxonomiasCatalogo,
+} from "./entities";
 
 export interface FiltroCatalogoPublico {
   busqueda?: string;
@@ -17,6 +23,7 @@ export interface ResumenProducto {
   slug: string;
   nombre: string;
   resumenCorto: string | null;
+  beneficios: string | null;
   precioBaseUsd: string;
   precioOfertaUsd: string | null;
   mostrarPrecio: boolean;
@@ -24,22 +31,46 @@ export interface ResumenProducto {
   esDestacado: boolean;
   esOferta: boolean;
   activo: boolean;
+  categoriaNombre: string;
+  lineaNombre: string | null;
   imagenPrincipalUrl: string | null;
   imagenSecundariaUrl: string | null;
+  imagenesUrls: string[];
+  variantes: { id: string; etiqueta: string; precioUsd: string; disponible: boolean }[];
 }
 
 /**
  * ISP (Interface Segregation): contrato exclusivo de lectura para la web pública.
  */
 export interface IRepositorioLecturaProducto {
+  obtenerTaxonomias(): Promise<TaxonomiasCatalogo>;
   listarPublicos(filtro: FiltroCatalogoPublico): Promise<ResumenProducto[]>;
-  obtenerPorSlug(slug: string): Promise<ResumenProducto | null>;
+  obtenerDetallePorSlug(slug: string): Promise<ProductoDetalleCompleto | null>;
 }
 
+export type BanderaProducto = "activo" | "esDestacado" | "esOferta";
+
 /**
- * ISP (Interface Segregation): contrato exclusivo de escritura para el Dashboard.
+ * ISP (Interface Segregation): contrato exclusivo de administración para el Dashboard.
  */
-export interface IRepositorioEscrituraProducto {
-  desactivar(id: string, tx?: TransaccionBD): Promise<void>;
-  eliminar(id: string, tx?: TransaccionBD): Promise<void>;
+export interface IRepositorioAdminCatalogo {
+  listarParaAdmin(): Promise<ProductoAdminListado[]>;
+  obtenerDetallePorId(id: string, tx?: TransaccionBD): Promise<ProductoDetalleCompleto | null>;
+  guardarProducto(
+    datos: DatosGuardarProducto,
+    slugUnico: string,
+    tx: TransaccionBD
+  ): Promise<{ id: string; slug: string }>;
+  generarSlugDisponible(
+    slugBase: string,
+    excluirProductoId?: string,
+    tx?: TransaccionBD
+  ): Promise<string>;
+  alternarBandera(
+    id: string,
+    campo: BanderaProducto,
+    valor: boolean,
+    tx?: TransaccionBD
+  ): Promise<void>;
+  eliminar(id: string, tx: TransaccionBD): Promise<{ publicIdsNube: string[]; nombre: string } | null>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, Link2, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImagePlus, Link2, Trash2, Upload } from "lucide-react";
 import type { ImagenElementoJson } from "@/core/db/schema";
 
 interface ImageUploaderFieldProps {
@@ -108,6 +108,16 @@ export function ImageUploaderField({
     onChange(restantes);
   };
 
+  const mover = (indice: number, delta: -1 | 1) => {
+    const destino = indice + delta;
+    if (destino < 0 || destino >= imagenes.length) return;
+    const copia = [...imagenes];
+    const [item] = copia.splice(indice, 1);
+    if (!item) return;
+    copia.splice(destino, 0, item);
+    onChange(copia.map((img, i) => ({ ...img, ordenVisual: i })));
+  };
+
   return (
     <div className="space-y-3">
       {imagenes.length > 0 && (
@@ -125,9 +135,36 @@ export function ImageUploaderField({
               />
               {idx === 0 && (
                 <span className="absolute left-2 top-2 rounded-full bg-oxy-blue px-2 py-0.5 text-[11px] font-semibold text-white">
-                  Principal
+                  Portada
                 </span>
               )}
+              {idx === 1 && (
+                <span className="absolute left-2 top-2 rounded-full bg-slate-800/85 px-2 py-0.5 text-[11px] font-semibold text-white">
+                  2ª (Hover)
+                </span>
+              )}
+              <div className="absolute bottom-2 left-2 flex items-center gap-1">
+                {idx > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => mover(idx, -1)}
+                    className="cursor-pointer rounded-full bg-white/90 p-1 text-oxy-title shadow-xs hover:bg-oxy-blue hover:text-white"
+                    title="Mover a la izquierda"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {idx < imagenes.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => mover(idx, 1)}
+                    className="cursor-pointer rounded-full bg-white/90 p-1 text-oxy-title shadow-xs hover:bg-oxy-blue hover:text-white"
+                    title="Mover a la derecha"
+                  >
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => eliminar(idx)}
