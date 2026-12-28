@@ -242,13 +242,13 @@ export function SectionsManager({ secciones: seccionesIniciales }: { secciones: 
       <div className="grid items-start gap-8 lg:grid-cols-12">
         {/* COLUMNA IZQUIERDA: Lista limpia de secciones */}
         <div className="space-y-4 lg:col-span-7">
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-5 py-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
+          <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/90 px-5 py-3.5">
+              <span className="text-xs font-bold uppercase tracking-[0.14em] text-oxy-blue">
                 Bloques de tu Portada y Menú
               </span>
-              <span className="text-[11px] text-oxy-body">
-                Pasa el cursor sobre una fila para previsualizarla
+              <span className="text-xs text-oxy-body">
+                Toca o pasa el cursor para previsualizar
               </span>
             </div>
 
@@ -274,10 +274,10 @@ export function SectionsManager({ secciones: seccionesIniciales }: { secciones: 
                         : "border-l-transparent bg-white hover:bg-slate-50/70"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                       <div className="min-w-0 flex-1">
                         <p
-                          className={`truncate text-sm font-semibold ${
+                          className={`truncate text-base font-semibold ${
                             enfocada ? "text-oxy-blue" : "text-oxy-title"
                           }`}
                         >
@@ -312,20 +312,20 @@ export function SectionsManager({ secciones: seccionesIniciales }: { secciones: 
                           >
                             <span
                               className={`block text-xs font-bold tracking-wide ${
-                                sec.habilitada ? "text-oxy-blue" : "text-slate-400"
+                                sec.habilitada ? "text-emerald-600" : "text-slate-400"
                               }`}
                             >
                               {sec.habilitada ? "Visible" : "Oculta"}
                             </span>
                             <div className="mt-1 flex justify-center gap-1">
                               <span
-                                className={`h-1 w-7 rounded-full transition-colors ${
+                                className={`h-1.5 w-7 rounded-full transition-colors ${
                                   !sec.habilitada ? "bg-slate-400" : "bg-slate-200"
                                 }`}
                               />
                               <span
-                                className={`h-1 w-7 rounded-full transition-colors ${
-                                  sec.habilitada ? "bg-oxy-blue" : "bg-slate-200"
+                                className={`h-1.5 w-7 rounded-full transition-colors ${
+                                  sec.habilitada ? "bg-emerald-500" : "bg-slate-200"
                                 }`}
                               />
                             </div>
@@ -617,14 +617,14 @@ export function SectionsManager({ secciones: seccionesIniciales }: { secciones: 
         </div>
 
         {/* COLUMNA DERECHA (STICKY): Explicación dinámica + Vista previa en vivo de la página */}
-        <div className="space-y-4 lg:sticky lg:top-28 lg:col-span-5">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="space-y-4 lg:sticky lg:top-8 lg:col-span-5">
+          <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
             {/* 1. Qué hace la opción enfocada */}
-            <div className="min-h-[68px] space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
+            <div className="min-h-[72px] space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-violet-700">
                 {infoActiva?.titulo ?? "Vista Previa"}
               </p>
-              <p className="text-xs leading-relaxed text-oxy-body">
+              <p className="text-sm leading-relaxed text-oxy-body">
                 {infoActiva?.texto}
               </p>
             </div>

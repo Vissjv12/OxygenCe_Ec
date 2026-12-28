@@ -9,8 +9,10 @@ export default async function AdminConfiguracionPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-oxy-title">Mis Redes Sociales y Contacto</h1>
-        <p className="mt-1 text-sm text-oxy-body">
+        <h1 className="font-serif text-2xl font-semibold tracking-tight text-oxy-title sm:text-3xl">
+          Mis Redes Sociales y Contacto
+        </h1>
+        <p className="mt-1.5 text-sm sm:text-base text-oxy-body">
           Todos los iconos, el aviso superior y el pie de página apuntarán a tus canales oficiales
           en Ecuador.
         </p>

@@ -303,3 +303,28 @@ export const configuracionesSitio = pgTable(
     index("idx_configuraciones_grupo").on(t.grupo),
   ]
 );
+
+// =============================================================================
+// 6. ANALÍTICA ANÓNIMA DE PRODUCTOS Y CLICS WHATSAPP (Sin datos personales)
+// =============================================================================
+
+export const eventosAnalitica = pgTable(
+  "eventos_analitica",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tipo: varchar("tipo", { length: 40 }).notNull(),
+    productoId: uuid("producto_id").references(() => productos.id, {
+      onDelete: "set null",
+    }),
+    referencia: varchar("referencia", { length: 180 }),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    check(
+      "chk_evento_analitica_tipo",
+      sql`${t.tipo} IN ('visita_producto', 'clic_whatsapp_producto', 'clic_whatsapp_general', 'busqueda')`
+    ),
+    index("idx_analitica_tipo_fecha").on(t.tipo, t.creadoEn),
+    index("idx_analitica_producto").on(t.productoId),
+  ]
+);

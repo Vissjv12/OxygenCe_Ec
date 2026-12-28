@@ -254,13 +254,13 @@ export function ContactSettingsForm({ inicial }: { inicial: ConfiguracionRedesCo
       </div>
 
       {/* Derecha (Sticky): Explicación dinámica + Vista previa en vivo de Header y Footer */}
-      <div className="space-y-4 lg:sticky lg:top-28 lg:col-span-5">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-          <div className="min-h-[64px] space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
+      <div className="space-y-4 lg:sticky lg:top-8 lg:col-span-5">
+        <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
+          <div className="min-h-[68px] space-y-1.5">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-sky-700">
               {infoCampos[enfocado].titulo}
             </p>
-            <p className="text-xs leading-relaxed text-oxy-body">
+            <p className="text-sm leading-relaxed text-oxy-body">
               {infoCampos[enfocado].texto}
             </p>
           </div>

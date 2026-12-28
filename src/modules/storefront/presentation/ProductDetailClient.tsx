@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, MessageCircle, Minus, Plus } from "lucide-react";
+import { registrarEventoPublico } from "@/core/analytics/track-client";
 import type { ProductoDetalleCompleto } from "@/modules/catalog/domain/entities";
 import type { ConfiguracionWhatsApp } from "@/modules/settings/domain/entities";
 import { ProductVisualPlaceholder } from "./ProductVisualPlaceholder";
@@ -19,6 +20,14 @@ export function ProductDetailClient({ producto, whatsapp }: ProductDetailClientP
   );
   const [indiceFoto, setIndiceFoto] = useState(0);
   const [acordeonAbierto, setAcordeonAbierto] = useState<string | null>("detalles");
+
+  useEffect(() => {
+    registrarEventoPublico({
+      tipo: "visita_producto",
+      productoId: producto.id,
+      referencia: producto.nombre,
+    });
+  }, [producto.id, producto.nombre]);
 
   const variante = producto.variantes[indiceVariante] ?? null;
   const precioActual = variante
@@ -253,6 +262,13 @@ export function ProductDetailClient({ producto, whatsapp }: ProductDetailClientP
         <div className="space-y-2.5 pt-1">
           <a
             href={construirUrlWhatsApp()}
+            onClick={() =>
+              registrarEventoPublico({
+                tipo: "clic_whatsapp_producto",
+                productoId: producto.id,
+                referencia: producto.nombre,
+              })
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="flex w-full items-center justify-center gap-2.5 rounded-[25px] bg-oxy-blue px-8 py-3.5 text-sm font-medium text-white transition hover:bg-oxy-blue-dark"

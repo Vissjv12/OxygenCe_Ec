@@ -101,7 +101,7 @@ export function StorefrontHeader({
                   </text>
                 </svg>
                 <div className="text-left leading-tight">
-                  <span className="block text-lg sm:text-xl font-bold tracking-tight text-oxy-blue">
+                  <span className="block font-serif text-xl sm:text-2xl font-semibold tracking-tight text-oxy-blue">
                     OxygenCeuticals
                   </span>
                   <span className="block text-[11px] tracking-widest text-oxy-body">

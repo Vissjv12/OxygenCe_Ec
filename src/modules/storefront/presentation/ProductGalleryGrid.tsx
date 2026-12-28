@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, MessageCircle, Search, X } from "lucide-react";
+import { registrarEventoPublico } from "@/core/analytics/track-client";
 import type { ResumenProducto } from "@/modules/catalog/domain/repositories";
 import type { ConfiguracionWhatsApp } from "@/modules/settings/domain/entities";
 import { ProductVisualPlaceholder } from "./ProductVisualPlaceholder";
@@ -60,6 +61,13 @@ export function ProductGalleryGrid({
   const abrirModal = (indice: number) => {
     setIndiceModal(indice);
     const prod = productos[indice];
+    if (prod) {
+      registrarEventoPublico({
+        tipo: "visita_producto",
+        productoId: prod.id,
+        referencia: prod.nombre,
+      });
+    }
     const primerDisponible = prod?.variantes.findIndex((v) => v.disponible) ?? 0;
     setIndiceVariante(primerDisponible >= 0 ? primerDisponible : 0);
     setIndiceFoto(0);
@@ -395,6 +403,13 @@ export function ProductGalleryGrid({
                       varianteSeleccionada?.etiqueta ?? "Presentación estándar",
                       productoActivo.mostrarPrecio ? precioModal : "Consultar"
                     )}
+                    onClick={() =>
+                      registrarEventoPublico({
+                        tipo: "clic_whatsapp_producto",
+                        productoId: productoActivo.id,
+                        referencia: productoActivo.nombre,
+                      })
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex w-full items-center justify-center gap-2 rounded-[25px] bg-oxy-blue px-6 py-3 text-sm font-medium text-white transition hover:bg-oxy-blue-dark"

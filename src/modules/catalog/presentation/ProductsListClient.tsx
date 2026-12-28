@@ -279,41 +279,40 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
 
   return (
     <div className="space-y-5">
-      {/* Cabecera de panel completo de catálogo */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-oxy-title">
-            Mis Productos ({productos.length})
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-oxy-title sm:text-3xl">
+            Mis Productos <span className="text-oxy-blue">({productos.length})</span>
           </h1>
-          <p className="text-xs text-oxy-body">
+          <p className="mt-1 text-sm text-oxy-body">
             Administra individualmente en modal, agrupa por categoría/línea o selecciona varios para
             editarlos en lote.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMostrarImportador((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-oxy-title transition hover:border-oxy-blue hover:text-oxy-blue"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-oxy-title transition hover:border-emerald-500 hover:text-emerald-700"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-oxy-blue" />
-            <span>Importar Excel (CSV)</span>
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            <span>Excel (CSV)</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModalVariosAbierto(true)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-oxy-blue bg-oxy-ice px-4 py-2 text-xs font-semibold text-oxy-blue transition hover:bg-oxy-blue hover:text-white"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-700 transition hover:bg-violet-600 hover:text-white"
           >
-            <Layers className="h-3.5 w-3.5" />
+            <Layers className="h-4 w-4" />
             <span>Agregar varios</span>
           </button>
 
           <button
             type="button"
             onClick={abrirModalNuevo}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-oxy-blue px-5 py-2 text-xs font-semibold text-white transition hover:bg-oxy-blue-dark"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-oxy-blue px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-oxy-blue-dark"
           >
             <Plus className="h-4 w-4" />
             <span>Nuevo producto</span>
@@ -459,7 +458,7 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
 
       {/* BARRA DE ACCIONES EN LOTE (Aparece cuando seleccionas 1 o más productos) */}
       {seleccionados.length > 0 && (
-        <div className="sticky top-28 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-oxy-blue bg-oxy-blue px-5 py-3 text-white shadow-lg">
+        <div className="sticky top-16 lg:top-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-oxy-blue bg-oxy-blue px-5 py-3.5 text-white shadow-lg">
           <div className="flex items-center gap-2.5 text-xs font-semibold">
             <span className="rounded-full bg-white px-2.5 py-0.5 text-oxy-blue">
               {seleccionados.length}
