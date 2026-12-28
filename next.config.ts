@@ -1,6 +1,21 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "os";
 
 const isDev = process.env.NODE_ENV !== "production";
+
+function obtenerOrigenesDevLocales(): string[] {
+  if (!isDev) return [];
+  const origenes = new Set<string>(["localhost", "127.0.0.1"]);
+  const interfaces = networkInterfaces();
+  for (const entradas of Object.values(interfaces)) {
+    for (const info of entradas ?? []) {
+      if (info.family === "IPv4" && !info.internal) {
+        origenes.add(info.address);
+      }
+    }
+  }
+  return Array.from(origenes);
+}
 
 const cspDirectives = [
   "default-src 'self'",
@@ -8,17 +23,21 @@ const cspDirectives = [
   "font-src 'self' https://fonts.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "connect-src 'self' https://api.cloudinary.com",
+  `connect-src 'self' https://api.cloudinary.com${isDev ? " ws: wss:" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
 ].join("; ");
 
 const securityHeaders = [
-  {
-    key: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
-  },
+  ...(!isDev
+    ? [
+        {
+          key: "Strict-Transport-Security",
+          value: "max-age=63072000; includeSubDomains; preload",
+        },
+      ]
+    : []),
   {
     key: "X-Frame-Options",
     value: "DENY",
@@ -43,6 +62,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: obtenerOrigenesDevLocales(),
   images: {
     remotePatterns: [
       {

@@ -16,15 +16,19 @@ interface ProductGalleryGridProps {
 function construirUrlWhatsAppCliente(
   whatsapp: ConfiguracionWhatsApp,
   nombreProducto: string,
+  slugProducto: string,
   presentacion: string,
   precio: string
 ): string {
   const digitos = whatsapp.numero.replace(/[^0-9]/g, "");
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const enlaceProducto = baseUrl ? `${baseUrl}/productos/${slugProducto}` : "";
+
   const mensaje = whatsapp.plantillaProducto
     .replaceAll("{producto}", nombreProducto)
     .replaceAll("{presentacion}", presentacion)
     .replaceAll("{precio}", precio)
-    .replaceAll("{enlace}", typeof window !== "undefined" ? window.location.href : "")
+    .replaceAll("{enlace}", enlaceProducto)
     .replace(/\s{2,}/g, " ")
     .trim();
 
@@ -387,6 +391,7 @@ export function ProductGalleryGrid({
                     href={construirUrlWhatsAppCliente(
                       whatsapp,
                       productoActivo.nombre,
+                      productoActivo.slug,
                       varianteSeleccionada?.etiqueta ?? "Presentación estándar",
                       productoActivo.mostrarPrecio ? precioModal : "Consultar"
                     )}

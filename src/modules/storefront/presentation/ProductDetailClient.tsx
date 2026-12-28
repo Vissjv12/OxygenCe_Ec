@@ -31,11 +31,14 @@ export function ProductDetailClient({ producto, whatsapp }: ProductDetailClientP
     const digitos = whatsapp.numero.replace(/[^0-9]/g, "");
     if (!digitos) return "#";
 
+    const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+    const enlaceProducto = baseUrl ? `${baseUrl}/productos/${producto.slug}` : "";
+
     const mensaje = whatsapp.plantillaProducto
       .replaceAll("{producto}", producto.nombre)
       .replaceAll("{presentacion}", variante?.etiqueta ?? "Presentación estándar")
       .replaceAll("{precio}", producto.mostrarPrecio ? precioActual : "Consultar")
-      .replaceAll("{enlace}", typeof window !== "undefined" ? window.location.href : "")
+      .replaceAll("{enlace}", enlaceProducto)
       .replace(/\s{2,}/g, " ")
       .trim();
 

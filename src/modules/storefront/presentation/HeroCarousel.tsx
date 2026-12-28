@@ -48,7 +48,7 @@ export function HeroCarousel({ slides, whatsappGeneralHref }: HeroCarouselProps)
         </div>
       )}
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 sm:py-24 md:grid-cols-2">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 sm:px-16 sm:py-24 md:grid-cols-2">
         <div className="space-y-5">
           <span className="inline-block rounded-full bg-white/90 px-3.5 py-1 text-xs font-semibold uppercase tracking-widest text-oxy-blue">
             {slide.etiqueta}
