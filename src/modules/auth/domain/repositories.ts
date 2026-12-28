@@ -1,0 +1,35 @@
+import type { TransaccionBD } from "@/core/db";
+import type { SesionAdminActiva, UsuarioAdmin } from "./entities";
+
+export interface NuevaSesionDatos {
+  usuarioId: string;
+  tokenHash: string;
+  direccionIp: string;
+  agenteUsuario: string;
+  expiraEn: Date;
+}
+
+/**
+ * DIP: Puerto de persistencia de autenticación desacoplado de Drizzle/PostgreSQL.
+ */
+export interface IRepositorioAuth {
+  buscarUsuarioPorCorreo(correo: string, tx?: TransaccionBD): Promise<UsuarioAdmin | null>;
+  buscarUsuarioPorId(id: string, tx?: TransaccionBD): Promise<UsuarioAdmin | null>;
+  registrarIntentoFallido(
+    usuarioId: string,
+    intentos: number,
+    bloqueadoHasta: Date | null,
+    tx?: TransaccionBD
+  ): Promise<void>;
+  reiniciarIntentosFallidos(usuarioId: string, tx?: TransaccionBD): Promise<void>;
+  actualizarContrasena(usuarioId: string, nuevoHash: string, tx?: TransaccionBD): Promise<void>;
+  crearSesion(datos: NuevaSesionDatos, tx?: TransaccionBD): Promise<string>;
+  buscarSesionActivaPorTokenHash(tokenHash: string): Promise<SesionAdminActiva | null>;
+  eliminarSesionPorTokenHash(tokenHash: string, tx?: TransaccionBD): Promise<void>;
+  eliminarOtrasSesionesUsuario(
+    usuarioId: string,
+    exceptoSesionId: string,
+    tx?: TransaccionBD
+  ): Promise<void>;
+  limpiarSesionesExpiradas(tx?: TransaccionBD): Promise<void>;
+}

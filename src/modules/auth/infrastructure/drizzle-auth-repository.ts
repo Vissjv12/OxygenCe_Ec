@@ -1,0 +1,134 @@
+import { and, eq, gt, lt, ne } from "drizzle-orm";
+import { obtenerDb, type TransaccionBD } from "@/core/db";
+import { sesionesAdmin, usuariosAdmin } from "@/core/db/schema";
+import type { SesionAdminActiva, UsuarioAdmin } from "../domain/entities";
+import type { IRepositorioAuth, NuevaSesionDatos } from "../domain/repositories";
+
+export class RepositorioAuthDrizzle implements IRepositorioAuth {
+  async buscarUsuarioPorCorreo(correo: string, tx?: TransaccionBD): Promise<UsuarioAdmin | null> {
+    const db = tx ?? obtenerDb();
+    const [fila] = await db
+      .select()
+      .from(usuariosAdmin)
+      .where(eq(usuariosAdmin.correo, correo.toLowerCase().trim()))
+      .limit(1);
+
+    return fila ?? null;
+  }
+
+  async buscarUsuarioPorId(id: string, tx?: TransaccionBD): Promise<UsuarioAdmin | null> {
+    const db = tx ?? obtenerDb();
+    const [fila] = await db
+      .select()
+      .from(usuariosAdmin)
+      .where(eq(usuariosAdmin.id, id))
+      .limit(1);
+
+    return fila ?? null;
+  }
+
+  async registrarIntentoFallido(
+    usuarioId: string,
+    intentos: number,
+    bloqueadoHasta: Date | null,
+    tx?: TransaccionBD
+  ): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db
+      .update(usuariosAdmin)
+      .set({
+        intentosFallidos: intentos,
+        bloqueadoHasta,
+        actualizadoEn: new Date(),
+      })
+      .where(eq(usuariosAdmin.id, usuarioId));
+  }
+
+  async reiniciarIntentosFallidos(usuarioId: string, tx?: TransaccionBD): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db
+      .update(usuariosAdmin)
+      .set({
+        intentosFallidos: 0,
+        bloqueadoHasta: null,
+        actualizadoEn: new Date(),
+      })
+      .where(eq(usuariosAdmin.id, usuarioId));
+  }
+
+  async actualizarContrasena(
+    usuarioId: string,
+    nuevoHash: string,
+    tx?: TransaccionBD
+  ): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db
+      .update(usuariosAdmin)
+      .set({
+        contrasenaHash: nuevoHash,
+        actualizadoEn: new Date(),
+      })
+      .where(eq(usuariosAdmin.id, usuarioId));
+  }
+
+  async crearSesion(datos: NuevaSesionDatos, tx?: TransaccionBD): Promise<string> {
+    const db = tx ?? obtenerDb();
+    const [creada] = await db
+      .insert(sesionesAdmin)
+      .values({
+        usuarioId: datos.usuarioId,
+        tokenHash: datos.tokenHash,
+        direccionIp: datos.direccionIp,
+        agenteUsuario: datos.agenteUsuario,
+        expiraEn: datos.expiraEn,
+      })
+      .returning({ id: sesionesAdmin.id });
+
+    if (!creada) {
+      throw new Error("No se pudo crear la sesión administrativa.");
+    }
+    return creada.id;
+  }
+
+  async buscarSesionActivaPorTokenHash(tokenHash: string): Promise<SesionAdminActiva | null> {
+    const db = obtenerDb();
+    const ahora = new Date();
+    const [fila] = await db
+      .select({
+        sesionId: sesionesAdmin.id,
+        usuarioId: usuariosAdmin.id,
+        correo: usuariosAdmin.correo,
+        nombre: usuariosAdmin.nombre,
+        expiraEn: sesionesAdmin.expiraEn,
+      })
+      .from(sesionesAdmin)
+      .innerJoin(usuariosAdmin, eq(sesionesAdmin.usuarioId, usuariosAdmin.id))
+      .where(and(eq(sesionesAdmin.tokenHash, tokenHash), gt(sesionesAdmin.expiraEn, ahora)))
+      .limit(1);
+
+    return fila ?? null;
+  }
+
+  async eliminarSesionPorTokenHash(tokenHash: string, tx?: TransaccionBD): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db.delete(sesionesAdmin).where(eq(sesionesAdmin.tokenHash, tokenHash));
+  }
+
+  async eliminarOtrasSesionesUsuario(
+    usuarioId: string,
+    exceptoSesionId: string,
+    tx?: TransaccionBD
+  ): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db
+      .delete(sesionesAdmin)
+      .where(and(eq(sesionesAdmin.usuarioId, usuarioId), ne(sesionesAdmin.id, exceptoSesionId)));
+  }
+
+  async limpiarSesionesExpiradas(tx?: TransaccionBD): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db.delete(sesionesAdmin).where(lt(sesionesAdmin.expiraEn, new Date()));
+  }
+}
+
+export const repositorioAuth = new RepositorioAuthDrizzle();
