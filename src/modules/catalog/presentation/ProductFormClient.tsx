@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, MessageCircle, Plus, Save, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, MessageCircle, Plus, Save, Search, Trash2, X } from "lucide-react";
 import type { ImagenElementoJson } from "@/core/db/schema";
 import { ImageUploaderField } from "@/core/media/ImageUploaderField";
 import { ProductVisualPlaceholder } from "@/modules/storefront/presentation/ProductVisualPlaceholder";
@@ -17,6 +17,9 @@ import { accionGuardarProducto } from "./actions";
 interface ProductFormClientProps {
   producto?: ProductoDetalleCompleto | null;
   taxonomias: TaxonomiasCatalogo;
+  enModal?: boolean;
+  onCerrar?: () => void;
+  onGuardado?: (mensaje: string) => void;
 }
 
 interface VarianteForm {
@@ -50,7 +53,13 @@ const infoPestanas: Record<SubPestana, { titulo: string; texto: string }> = {
   },
 };
 
-export function ProductFormClient({ producto, taxonomias }: ProductFormClientProps) {
+export function ProductFormClient({
+  producto,
+  taxonomias,
+  enModal = false,
+  onCerrar,
+  onGuardado,
+}: ProductFormClientProps) {
   const router = useRouter();
   const [pendiente, iniciarTransicion] = useTransition();
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
@@ -173,6 +182,11 @@ export function ProductFormClient({ producto, taxonomias }: ProductFormClientPro
       });
 
       setAviso({ tipo: res.exito ? "ok" : "error", texto: res.mensaje });
+      if (res.exito && enModal) {
+        onGuardado?.(res.mensaje);
+        router.refresh();
+        return;
+      }
       if (res.exito && !producto?.id && res.productoId) {
         router.push("/admin/productos");
         router.refresh();
@@ -187,26 +201,40 @@ export function ProductFormClient({ producto, taxonomias }: ProductFormClientPro
       {/* Cabecera compacta */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link
-            href="/admin/productos"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-oxy-blue hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Volver a Mis Productos</span>
-          </Link>
+          {!enModal && (
+            <Link
+              href="/admin/productos"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-oxy-blue hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Volver a Mis Productos</span>
+            </Link>
+          )}
           <h1 className="mt-1 text-xl font-bold text-oxy-title">
             {producto ? `Editar: ${producto.nombre}` : "Nuevo Producto"}
           </h1>
         </div>
 
-        <button
-          type="submit"
-          disabled={pendiente}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-oxy-blue px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-oxy-blue-dark disabled:opacity-60"
-        >
-          <Save className="h-4 w-4" />
-          <span>{pendiente ? "Guardando..." : "Guardar producto"}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="submit"
+            disabled={pendiente}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-oxy-blue px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-oxy-blue-dark disabled:opacity-60"
+          >
+            <Save className="h-4 w-4" />
+            <span>{pendiente ? "Guardando..." : "Guardar producto"}</span>
+          </button>
+          {enModal && onCerrar && (
+            <button
+              type="button"
+              onClick={onCerrar}
+              aria-label="Cerrar modal"
+              className="cursor-pointer rounded-full border border-slate-200 p-2 text-oxy-body hover:bg-slate-100 hover:text-oxy-title"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {aviso && (

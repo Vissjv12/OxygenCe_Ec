@@ -13,7 +13,7 @@ import type {
   ProductoDetalleCompleto,
   TaxonomiasCatalogo,
 } from "../domain/entities";
-import type { BanderaProducto } from "../domain/repositories";
+import type { BanderaProducto, CambiosLoteProducto } from "../domain/repositories";
 import { repositorioCatalogo } from "../infrastructure/drizzle-catalog-repository";
 
 const precioCadenaSchema = z
@@ -104,6 +104,185 @@ function revalidarCatalogo(slug?: string) {
   if (slug) revalidatePath(`/productos/${slug}`);
   revalidatePath("/admin");
   revalidatePath("/admin/productos");
+}
+
+export async function obtenerProductoDetalleParaModalAdmin(
+  id: string
+): Promise<ProductoDetalleCompleto | null> {
+  await requerirSesionAdmin();
+  if (!z.string().uuid().safeParse(id).success) return null;
+  return repositorioCatalogo.obtenerDetallePorId(id);
+}
+
+const esquemaLoteIds = z.array(z.string().uuid()).min(1, "Selecciona al menos un producto").max(200);
+
+export async function actualizarProductosEnLoteAdmin(
+  ids: string[],
+  cambios: CambiosLoteProducto
+): Promise<{ exito: boolean; mensaje: string }> {
+  const sesion = await requerirSesionAdmin();
+  const validacionIds = esquemaLoteIds.safeParse(ids);
+  if (!validacionIds.success) {
+    return { exito: false, mensaje: "Selecciona al menos un producto." };
+  }
+
+  const contexto = await obtenerContextoPeticion();
+  const cantidad = await ejecutarTransaccionAcid(async (tx) => {
+    const n = await repositorioCatalogo.actualizarEnLote(validacionIds.data, cambios, tx);
+    await registradorAuditoria.registrar(
+      {
+        usuarioId: sesion.usuarioId,
+        accion: "PRODUCTO_ACTUALIZADO",
+        tipoEntidad: "producto_lote",
+        detalle: { cantidad: n, cambios },
+        direccionIp: contexto.direccionIp,
+      },
+      tx
+    );
+    return n;
+  });
+
+  revalidarCatalogo();
+  return {
+    exito: true,
+    mensaje: `Se actualizaron ${cantidad} producto(s) al mismo tiempo.`,
+  };
+}
+
+export async function eliminarProductosEnLoteAdmin(
+  ids: string[]
+): Promise<{ exito: boolean; mensaje: string }> {
+  const sesion = await requerirSesionAdmin();
+  const validacionIds = esquemaLoteIds.safeParse(ids);
+  if (!validacionIds.success) {
+    return { exito: false, mensaje: "Selecciona al menos un producto." };
+  }
+
+  const contexto = await obtenerContextoPeticion();
+  const res = await ejecutarTransaccionAcid(async (tx) => {
+    const borrado = await repositorioCatalogo.eliminarEnLote(validacionIds.data, tx);
+    await registradorAuditoria.registrar(
+      {
+        usuarioId: sesion.usuarioId,
+        accion: "PRODUCTO_ELIMINADO",
+        tipoEntidad: "producto_lote",
+        detalle: { cantidadEliminada: borrado.eliminados },
+        direccionIp: contexto.direccionIp,
+      },
+      tx
+    );
+    return borrado;
+  });
+
+  for (const publicId of res.publicIdsNube) {
+    try {
+      await almacenamientoCloudinary.eliminarImagen(publicId);
+    } catch {
+      // Limpieza best-effort posterior al COMMIT
+    }
+  }
+
+  revalidarCatalogo();
+  return {
+    exito: true,
+    mensaje: `Se eliminaron ${res.eliminados} producto(s) del catálogo.`,
+  };
+}
+
+export interface FilaCreacionRapidaProducto {
+  nombre: string;
+  categoriaId: string;
+  lineaId?: string | null;
+  precioBaseUsd: string;
+  resumenCorto?: string;
+  fotoUrl?: string;
+  esDestacado?: boolean;
+  activo?: boolean;
+}
+
+export async function crearVariosProductosAdmin(
+  filas: FilaCreacionRapidaProducto[]
+): Promise<{ exito: boolean; mensaje: string; creados: number }> {
+  const sesion = await requerirSesionAdmin();
+  if (filas.length === 0) {
+    return { exito: false, mensaje: "Agrega al menos una fila de producto.", creados: 0 };
+  }
+  if (filas.length > 50) {
+    return { exito: false, mensaje: "Puedes crear hasta 50 productos por lote.", creados: 0 };
+  }
+
+  const validados: DatosGuardarProducto[] = [];
+  for (let i = 0; i < filas.length; i += 1) {
+    const f = filas[i];
+    if (!f) continue;
+
+    const candidato = {
+      nombre: f.nombre,
+      categoriaId: f.categoriaId,
+      lineaId: f.lineaId || null,
+      precioBaseUsd: f.precioBaseUsd,
+      precioOfertaUsd: null,
+      mostrarPrecio: true,
+      estadoStock: "disponible" as const,
+      esDestacado: Boolean(f.esDestacado),
+      esOferta: false,
+      activo: f.activo ?? true,
+      resumenCorto: f.resumenCorto || "",
+      imagenes: f.fotoUrl?.trim()
+        ? [
+            {
+              url: f.fotoUrl.trim(),
+              ordenVisual: 0,
+              esPrincipal: true,
+              textoAlternativo: f.nombre,
+            },
+          ]
+        : [],
+      variantes: [],
+      necesidadIds: [],
+    };
+
+    const parsed = esquemaProducto.safeParse(candidato);
+    if (!parsed.success) {
+      const detalle = parsed.error.issues[0]?.message ?? "Dato inválido";
+      return {
+        exito: false,
+        mensaje: `Error en la fila ${i + 1} (${f.nombre || "sin nombre"}): ${detalle}.`,
+        creados: 0,
+      };
+    }
+    validados.push(parsed.data);
+  }
+
+  const contexto = await obtenerContextoPeticion();
+  await ejecutarTransaccionAcid(async (tx) => {
+    for (const item of validados) {
+      const slugUnico = await repositorioCatalogo.generarSlugDisponible(
+        generarSlug(item.nombre),
+        undefined,
+        tx
+      );
+      await repositorioCatalogo.guardarProducto(item, slugUnico, tx);
+    }
+
+    await registradorAuditoria.registrar(
+      {
+        usuarioId: sesion.usuarioId,
+        accion: "PRODUCTO_CREADO",
+        tipoEntidad: "producto_lote",
+        detalle: { cantidadCreada: validados.length },
+        direccionIp: contexto.direccionIp,
+      },
+      tx
+    );
+  });
+
+  revalidarCatalogo();
+  return {
+    exito: true,
+    mensaje: `¡Listo! Se crearon ${validados.length} producto(s) en tu catálogo.`,
+    creados: validados.length,
+  };
 }
 
 export async function obtenerDatosListaAdmin(): Promise<{

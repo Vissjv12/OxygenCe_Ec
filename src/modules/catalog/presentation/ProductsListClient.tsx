@@ -1,16 +1,19 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
-  ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
-  MessageCircle,
+  FolderKanban,
+  Layers,
+  Loader2,
   Package,
   Pencil,
   Plus,
@@ -18,20 +21,33 @@ import {
   Star,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { ProductVisualPlaceholder } from "@/modules/storefront/presentation/ProductVisualPlaceholder";
-import type { ProductoAdminListado, TaxonomiasCatalogo } from "../domain/entities";
+import type {
+  EstadoStockProducto,
+  ProductoAdminListado,
+  ProductoDetalleCompleto,
+  TaxonomiasCatalogo,
+} from "../domain/entities";
 import {
+  accionActualizarLoteProductos,
   accionAlternarBanderaProducto,
   accionDuplicarProducto,
+  accionEliminarLoteProductos,
   accionEliminarProducto,
   accionImportarCsvProductos,
+  accionObtenerProductoModal,
 } from "./actions";
+import { BulkAddProductsModal } from "./BulkAddProductsModal";
+import { ProductFormClient } from "./ProductFormClient";
 
 interface ProductsListClientProps {
   productos: ProductoAdminListado[];
   taxonomias: TaxonomiasCatalogo;
 }
+
+type ModoAgrupacion = "ninguno" | "categoria" | "linea";
 
 const PLANTILLA_CSV = [
   "nombre,categoria,linea,precio_usd,resumen_corto,detalles,beneficios,modo_uso,ingredientes_clave,presentaciones,destacado,foto_url",
@@ -41,14 +57,31 @@ const PLANTILLA_CSV = [
 export function ProductsListClient({ productos, taxonomias }: ProductsListClientProps) {
   const router = useRouter();
   const [pendiente, iniciarTransicion] = useTransition();
+
+  // Filtros y agrupación
   const [busqueda, setBusqueda] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
+  const [lineaFiltro, setLineaFiltro] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState<"todos" | "visibles" | "ocultos" | "destacados">(
     "todos"
   );
+  const [agruparPor, setAgruparPor] = useState<ModoAgrupacion>("ninguno");
+  const [gruposColapsados, setGruposColapsados] = useState<Record<string, boolean>>({});
+
+  // Selección múltiple (lote)
+  const [seleccionados, setSeleccionados] = useState<string[]>([]);
+  const [categoriaLote, setCategoriaLote] = useState("");
+  const [lineaLote, setLineaLote] = useState("");
+  const [stockLote, setStockLote] = useState<EstadoStockProducto | "">("");
+
+  // Modales y feedback
   const [mostrarImportador, setMostrarImportador] = useState(false);
+  const [modalVariosAbierto, setModalVariosAbierto] = useState(false);
+  const [modalProductoAbierto, setModalProductoAbierto] = useState(false);
+  const [productoModal, setProductoModal] = useState<ProductoDetalleCompleto | null>(null);
+  const [cargandoModal, setCargandoModal] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
-  const [seleccionadoId, setSeleccionadoId] = useState<string>(productos[0]?.id ?? "");
+
   const inputCsvRef = useRef<HTMLInputElement | null>(null);
 
   const productosFiltrados = useMemo(() => {
@@ -58,20 +91,168 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
         return false;
       }
       if (categoriaFiltro && p.categoriaId !== categoriaFiltro) return false;
+      if (lineaFiltro && (p.lineaId ?? "") !== lineaFiltro) return false;
       if (estadoFiltro === "visibles" && !p.activo) return false;
       if (estadoFiltro === "ocultos" && p.activo) return false;
       if (estadoFiltro === "destacados" && !p.esDestacado) return false;
       return true;
     });
-  }, [productos, busqueda, categoriaFiltro, estadoFiltro]);
+  }, [productos, busqueda, categoriaFiltro, lineaFiltro, estadoFiltro]);
 
-  const productoEnfocado =
-    productosFiltrados.find((p) => p.id === seleccionadoId) ?? productosFiltrados[0] ?? null;
+  const grupos = useMemo(() => {
+    if (agruparPor === "ninguno") {
+      return [{ clave: "todos", titulo: "Todos los productos", items: productosFiltrados }];
+    }
+
+    const mapa = new Map<string, ProductoAdminListado[]>();
+    for (const p of productosFiltrados) {
+      const clave =
+        agruparPor === "categoria"
+          ? p.categoriaNombre
+          : p.lineaNombre
+            ? `Línea ${p.lineaNombre}`
+            : "Sin línea asignada";
+      const lista = mapa.get(clave) ?? [];
+      lista.push(p);
+      mapa.set(clave, lista);
+    }
+
+    return Array.from(mapa.entries()).map(([titulo, items]) => ({
+      clave: titulo,
+      titulo,
+      items,
+    }));
+  }, [productosFiltrados, agruparPor]);
+
+  const setSeleccionadosSet = useMemo(() => new Set(seleccionados), [seleccionados]);
+  const todosFiltradosSeleccionados =
+    productosFiltrados.length > 0 &&
+    productosFiltrados.every((p) => setSeleccionadosSet.has(p.id));
+
+  const alternarSeleccionUno = (id: string) => {
+    setSeleccionados((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const alternarSeleccionGrupo = (items: ProductoAdminListado[]) => {
+    const idsGrupo = items.map((i) => i.id);
+    const todosMarcados = idsGrupo.every((id) => setSeleccionadosSet.has(id));
+    if (todosMarcados) {
+      setSeleccionados((prev) => prev.filter((id) => !idsGrupo.includes(id)));
+    } else {
+      setSeleccionados((prev) => Array.from(new Set([...prev, ...idsGrupo])));
+    }
+  };
+
+  const alternarSeleccionTodos = () => {
+    if (todosFiltradosSeleccionados) {
+      setSeleccionados([]);
+    } else {
+      setSeleccionados(productosFiltrados.map((p) => p.id));
+    }
+  };
 
   const mostrarFeedback = (exito: boolean, texto: string) => {
     setAviso({ tipo: exito ? "ok" : "error", texto });
   };
 
+  // Abrir Modal Individual (Crear o Editar sin salir de la tabla)
+  const abrirModalNuevo = () => {
+    setProductoModal(null);
+    setModalProductoAbierto(true);
+  };
+
+  const abrirModalEditar = async (id: string) => {
+    setCargandoModal(true);
+    setModalProductoAbierto(true);
+    setProductoModal(null);
+    try {
+      const detalle = await accionObtenerProductoModal(id);
+      if (!detalle) {
+        setModalProductoAbierto(false);
+        mostrarFeedback(false, "No pudimos abrir el producto.");
+        return;
+      }
+      setProductoModal(detalle);
+    } finally {
+      setCargandoModal(false);
+    }
+  };
+
+  const cerrarModalProducto = () => {
+    setModalProductoAbierto(false);
+    setProductoModal(null);
+  };
+
+  // Acciones individuales
+  const manejarToggle = (id: string, campo: "activo" | "esDestacado", nuevoValor: boolean) => {
+    iniciarTransicion(async () => {
+      const res = await accionAlternarBanderaProducto(id, campo, nuevoValor);
+      mostrarFeedback(res.exito, res.mensaje);
+      router.refresh();
+    });
+  };
+
+  const manejarDuplicar = (id: string) => {
+    iniciarTransicion(async () => {
+      const res = await accionDuplicarProducto(id);
+      mostrarFeedback(res.exito, res.mensaje);
+      router.refresh();
+      if (res.exito && res.nuevoId) {
+        void abrirModalEditar(res.nuevoId);
+      }
+    });
+  };
+
+  const manejarEliminarUno = (p: ProductoAdminListado) => {
+    if (!window.confirm(`¿Seguro que deseas eliminar "${p.nombre}" de tu catálogo?`)) return;
+    iniciarTransicion(async () => {
+      const res = await accionEliminarProducto(p.id);
+      mostrarFeedback(res.exito, res.mensaje);
+      setSeleccionados((prev) => prev.filter((id) => id !== p.id));
+      router.refresh();
+    });
+  };
+
+  // Acciones en lote (ACID)
+  const ejecutarLote = (
+    cambios: Parameters<typeof accionActualizarLoteProductos>[1],
+    limpiarSeleccion = false
+  ) => {
+    if (seleccionados.length === 0) return;
+    iniciarTransicion(async () => {
+      const res = await accionActualizarLoteProductos(seleccionados, cambios);
+      mostrarFeedback(res.exito, res.mensaje);
+      if (res.exito && limpiarSeleccion) {
+        setSeleccionados([]);
+      }
+      setCategoriaLote("");
+      setLineaLote("");
+      setStockLote("");
+      router.refresh();
+    });
+  };
+
+  const eliminarSeleccionados = () => {
+    if (seleccionados.length === 0) return;
+    if (
+      !window.confirm(
+        `¿Seguro que deseas eliminar permanentemente ${seleccionados.length} producto(s) seleccionado(s)?`
+      )
+    ) {
+      return;
+    }
+
+    iniciarTransicion(async () => {
+      const res = await accionEliminarLoteProductos(seleccionados);
+      mostrarFeedback(res.exito, res.mensaje);
+      if (res.exito) setSeleccionados([]);
+      router.refresh();
+    });
+  };
+
+  // CSV
   const descargarPlantilla = () => {
     const blob = new Blob([`\uFEFF${PLANTILLA_CSV}`], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -94,51 +275,19 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
     });
   };
 
-  const manejarToggle = (
-    id: string,
-    campo: "activo" | "esDestacado",
-    nuevoValor: boolean
-  ) => {
-    setSeleccionadoId(id);
-    iniciarTransicion(async () => {
-      const res = await accionAlternarBanderaProducto(id, campo, nuevoValor);
-      mostrarFeedback(res.exito, res.mensaje);
-      router.refresh();
-    });
-  };
-
-  const manejarDuplicar = (id: string) => {
-    iniciarTransicion(async () => {
-      const res = await accionDuplicarProducto(id);
-      mostrarFeedback(res.exito, res.mensaje);
-      if (res.exito && res.nuevoId) {
-        router.push(`/admin/productos/${res.nuevoId}`);
-      } else {
-        router.refresh();
-      }
-    });
-  };
-
-  const manejarEliminar = (p: ProductoAdminListado) => {
-    if (!window.confirm(`¿Seguro que deseas eliminar "${p.nombre}" de tu catálogo?`)) return;
-    iniciarTransicion(async () => {
-      const res = await accionEliminarProducto(p.id);
-      mostrarFeedback(res.exito, res.mensaje);
-      router.refresh();
-    });
-  };
-
   const visiblesTotal = productos.filter((p) => p.activo).length;
 
   return (
     <div className="space-y-5">
-      {/* Cabecera compacta */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Cabecera de panel completo de catálogo */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-oxy-title">Mis Productos</h1>
+          <h1 className="text-xl font-bold tracking-tight text-oxy-title">
+            Mis Productos ({productos.length})
+          </h1>
           <p className="text-xs text-oxy-body">
-            Pasa el cursor sobre cualquier producto para ver cómo luce en tu página y editarlo al
-            instante.
+            Administra individualmente en modal, agrupa por categoría/línea o selecciona varios para
+            editarlos en lote.
           </p>
         </div>
 
@@ -146,46 +295,66 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
           <button
             type="button"
             onClick={() => setMostrarImportador((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-oxy-blue/40 bg-white px-4 py-2 text-xs font-semibold text-oxy-blue transition hover:bg-oxy-ice"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-oxy-title transition hover:border-oxy-blue hover:text-oxy-blue"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            <span>Subir desde Excel (CSV)</span>
+            <FileSpreadsheet className="h-3.5 w-3.5 text-oxy-blue" />
+            <span>Importar Excel (CSV)</span>
           </button>
 
-          <Link
-            href="/admin/productos/nuevo"
-            className="inline-flex items-center gap-1.5 rounded-full bg-oxy-blue px-5 py-2 text-xs font-semibold text-white transition hover:bg-oxy-blue-dark"
+          <button
+            type="button"
+            onClick={() => setModalVariosAbierto(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-oxy-blue bg-oxy-ice px-4 py-2 text-xs font-semibold text-oxy-blue transition hover:bg-oxy-blue hover:text-white"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Agregar Producto</span>
-          </Link>
+            <Layers className="h-3.5 w-3.5" />
+            <span>Agregar varios</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={abrirModalNuevo}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-oxy-blue px-5 py-2 text-xs font-semibold text-white transition hover:bg-oxy-blue-dark"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Nuevo producto</span>
+          </button>
         </div>
       </div>
 
+      {/* Feedback */}
       {aviso && (
         <div
           role="alert"
-          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
             aviso.tipo === "ok"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
-          {aviso.tipo === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
-          <span>{aviso.texto}</span>
+          <div className="flex items-center gap-2">
+            {aviso.tipo === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+            <span>{aviso.texto}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAviso(null)}
+            className="cursor-pointer opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
-      {/* Panel CSV opcional */}
+      {/* Panel CSV */}
       {mostrarImportador && (
         <div className="rounded-2xl border-2 border-oxy-blue/25 bg-oxy-ice/60 p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-oxy-title">
-                Importar lote de productos desde Excel (CSV)
+                Carga masiva desde Excel (CSV UTF-8)
               </h2>
               <p className="text-xs text-oxy-body">
-                Descarga la plantilla, llénala en Excel y súbela como CSV UTF-8.
+                Descarga la plantilla, llénala con tus productos y súbela aquí (hasta 200 por lote).
               </p>
             </div>
             <button
@@ -217,33 +386,137 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-oxy-blue/40 bg-white px-4 py-4 text-xs font-semibold text-oxy-title transition hover:border-oxy-blue"
           >
             <Upload className="h-4 w-4 text-oxy-blue" />
-            <span>{pendiente ? "Importando..." : "Elegir archivo CSV (hasta 200 productos)"}</span>
+            <span>{pendiente ? "Importando archivo..." : "Elegir archivo CSV desde mi equipo"}</span>
           </button>
         </div>
       )}
 
-      {/* Split-Screen Dinámico */}
-      <div className="grid items-start gap-8 lg:grid-cols-12">
-        {/* Izquierda: Filtros + Listado limpio */}
-        <div className="space-y-4 lg:col-span-7">
-          <div className="grid gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:grid-cols-3">
-            <div className="relative sm:col-span-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-oxy-body" />
-              <input
-                type="text"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar producto..."
-                className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-oxy-title outline-none focus:border-oxy-blue"
-              />
-            </div>
+      {/* Barra de búsqueda, filtros y agrupación */}
+      <div className="grid gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-6">
+        <div className="relative lg:col-span-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-oxy-body" />
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar producto por nombre, categoría o línea..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+          />
+        </div>
 
-            <select
-              value={categoriaFiltro}
-              onChange={(e) => setCategoriaFiltro(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+        <select
+          value={categoriaFiltro}
+          onChange={(e) => setCategoriaFiltro(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+        >
+          <option value="">Categoría: Todas</option>
+          {taxonomias.categorias.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nombre}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={lineaFiltro}
+          onChange={(e) => setLineaFiltro(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+        >
+          <option value="">Línea: Todas</option>
+          {taxonomias.lineas.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.nombre}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={estadoFiltro}
+          onChange={(e) =>
+            setEstadoFiltro(e.target.value as "todos" | "visibles" | "ocultos" | "destacados")
+          }
+          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+        >
+          <option value="todos">Estado: Todos ({productos.length})</option>
+          <option value="visibles">Solo visibles ({visiblesTotal})</option>
+          <option value="ocultos">Solo ocultos</option>
+          <option value="destacados">Solo Más Vendidos</option>
+        </select>
+
+        <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+          <FolderKanban className="h-3.5 w-3.5 shrink-0 text-oxy-blue" />
+          <select
+            value={agruparPor}
+            onChange={(e) => setAgruparPor(e.target.value as ModoAgrupacion)}
+            className="w-full bg-transparent text-xs font-semibold text-oxy-title outline-none"
+          >
+            <option value="ninguno">Sin agrupar</option>
+            <option value="categoria">Agrupar: Categoría</option>
+            <option value="linea">Agrupar: Línea</option>
+          </select>
+        </div>
+      </div>
+
+      {/* BARRA DE ACCIONES EN LOTE (Aparece cuando seleccionas 1 o más productos) */}
+      {seleccionados.length > 0 && (
+        <div className="sticky top-28 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-oxy-blue bg-oxy-blue px-5 py-3 text-white shadow-lg">
+          <div className="flex items-center gap-2.5 text-xs font-semibold">
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-oxy-blue">
+              {seleccionados.length}
+            </span>
+            <span>producto(s) seleccionado(s)</span>
+            <button
+              type="button"
+              onClick={() => setSeleccionados([])}
+              className="cursor-pointer underline opacity-85 hover:opacity-100"
             >
-              <option value="">Todas las categorías</option>
+              Deseleccionar
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={() => ejecutarLote({ activo: true })}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Mostrar</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={() => ejecutarLote({ activo: false })}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+              <span>Ocultar</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={() => ejecutarLote({ esDestacado: true })}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25"
+            >
+              <Star className="h-3.5 w-3.5" />
+              <span>Destacar</span>
+            </button>
+
+            {/* Mover de categoría en lote */}
+            <select
+              value={categoriaLote}
+              disabled={pendiente}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCategoriaLote(val);
+                if (val) ejecutarLote({ categoriaId: val });
+              }}
+              className="cursor-pointer rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-oxy-title outline-none"
+            >
+              <option value="">Mover a categoría...</option>
               {taxonomias.categorias.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nombre}
@@ -251,298 +524,350 @@ export function ProductsListClient({ productos, taxonomias }: ProductsListClient
               ))}
             </select>
 
+            {/* Mover de línea en lote */}
             <select
-              value={estadoFiltro}
-              onChange={(e) =>
-                setEstadoFiltro(e.target.value as "todos" | "visibles" | "ocultos" | "destacados")
-              }
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-oxy-title outline-none focus:border-oxy-blue"
+              value={lineaLote}
+              disabled={pendiente}
+              onChange={(e) => {
+                const val = e.target.value;
+                setLineaLote(val);
+                if (val) ejecutarLote({ lineaId: val === "__ninguna__" ? null : val });
+              }}
+              className="cursor-pointer rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-oxy-title outline-none"
             >
-              <option value="todos">Todos ({productos.length})</option>
-              <option value="visibles">Solo visibles ({visiblesTotal})</option>
-              <option value="ocultos">Solo ocultos</option>
-              <option value="destacados">Más Vendidos</option>
+              <option value="">Asignar línea...</option>
+              <option value="__ninguna__">Sin línea</option>
+              {taxonomias.lineas.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nombre}
+                </option>
+              ))}
             </select>
+
+            {/* Cambiar stock en lote */}
+            <select
+              value={stockLote}
+              disabled={pendiente}
+              onChange={(e) => {
+                const val = e.target.value as EstadoStockProducto | "";
+                setStockLote(val);
+                if (val) ejecutarLote({ estadoStock: val });
+              }}
+              className="cursor-pointer rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-oxy-title outline-none"
+            >
+              <option value="">Disponibilidad...</option>
+              <option value="disponible">Disponible</option>
+              <option value="pocas_unidades">Pocas unidades</option>
+              <option value="agotado">Agotado</option>
+            </select>
+
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={eliminarSeleccionados}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-red-500 px-3.5 py-1.5 font-semibold text-white hover:bg-red-600"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Eliminar</span>
+            </button>
           </div>
+        </div>
+      )}
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-5 py-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
-                Catálogo ({productosFiltrados.length})
-              </span>
-              <span className="text-[11px] text-oxy-body">Estado y visibilidad rápida</span>
-            </div>
+      {/* TABLA ANCHA COMPLETA (Con soporte de grupos colapsables) */}
+      {productosFiltrados.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-14 text-center space-y-3">
+          <Package className="mx-auto h-10 w-10 text-slate-300" />
+          <p className="text-base font-semibold text-oxy-title">No encontramos productos</p>
+          <p className="text-xs text-oxy-body">
+            Prueba cambiar los filtros o agrega productos individualmente o por grupo.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {grupos.map((grupo) => {
+            const colapsado = Boolean(gruposColapsados[grupo.clave]);
+            const todoGrupoMarcado =
+              grupo.items.length > 0 && grupo.items.every((i) => setSeleccionadosSet.has(i.id));
 
-            {productosFiltrados.length === 0 ? (
-              <div className="p-10 text-center space-y-2">
-                <Package className="mx-auto h-8 w-8 text-slate-300" />
-                <p className="text-sm font-semibold text-oxy-title">Sin resultados</p>
-                <p className="text-xs text-oxy-body">Prueba otro filtro o agrega un producto.</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {productosFiltrados.map((p) => {
-                  const enfocado = productoEnfocado?.id === p.id;
-                  return (
-                    <div
-                      key={p.id}
-                      onMouseEnter={() => setSeleccionadoId(p.id)}
-                      onClick={() => setSeleccionadoId(p.id)}
-                      className={`flex flex-wrap items-center justify-between gap-3 border-l-3 px-4 py-3.5 transition-colors ${
-                        enfocado
-                          ? "border-l-oxy-blue bg-oxy-ice/45"
-                          : "border-l-transparent bg-white hover:bg-slate-50/70"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-oxy-surface">
-                          {p.imagenPrincipalUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={p.imagenPrincipalUrl}
-                              alt={p.nombre}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <ProductVisualPlaceholder nombre={p.nombre} linea={p.lineaNombre} />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <Link
-                            href={`/admin/productos/${p.id}`}
-                            className={`block truncate text-sm font-semibold ${
-                              enfocado ? "text-oxy-blue" : "text-oxy-title"
-                            }`}
-                          >
-                            {p.nombre}
-                          </Link>
-                          <p className="truncate text-[11px] text-oxy-body">
-                            {p.categoriaNombre} · ${Number(p.precioBaseUsd).toFixed(2)} USD
-                          </p>
-                        </div>
-                      </div>
+            return (
+              <div
+                key={grupo.clave}
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+              >
+                {agruparPor !== "ninguno" && (
+                  <div className="flex items-center justify-between border-b border-slate-200 bg-oxy-ice/60 px-5 py-3">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={todoGrupoMarcado}
+                        onChange={() => alternarSeleccionGrupo(grupo.items)}
+                        className="h-4 w-4 accent-oxy-blue cursor-pointer"
+                        aria-label={`Seleccionar grupo ${grupo.titulo}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGruposColapsados((prev) => ({
+                            ...prev,
+                            [grupo.clave]: !colapsado,
+                          }))
+                        }
+                        className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-oxy-blue"
+                      >
+                        {colapsado ? (
+                          <ChevronRight className="h-4 w-4" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" />
+                        )}
+                        <span>{grupo.titulo}</span>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-oxy-title">
+                          {grupo.items.length}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                      {/* Controles compactos estilo menú de opciones */}
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={pendiente}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            manejarToggle(p.id, "esDestacado", !p.esDestacado);
-                          }}
-                          title="Más vendido"
-                          className={`cursor-pointer rounded-full p-1.5 transition ${
-                            p.esDestacado
-                              ? "bg-amber-100 text-amber-600"
-                              : "text-slate-300 hover:bg-white hover:text-amber-500"
-                          }`}
-                        >
-                          <Star className={`h-4 w-4 ${p.esDestacado ? "fill-amber-500" : ""}`} />
-                        </button>
-
-                        <div className="flex items-center gap-0.5">
-                          <button
-                            type="button"
-                            disabled={pendiente}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              manejarToggle(p.id, "activo", !p.activo);
-                            }}
-                            className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-oxy-blue"
-                          >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pendiente}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              manejarToggle(p.id, "activo", !p.activo);
-                            }}
-                            className="w-16 cursor-pointer text-center"
-                          >
-                            <span
-                              className={`block text-[11px] font-bold ${
-                                p.activo ? "text-oxy-blue" : "text-slate-400"
+                {!colapsado && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[780px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-oxy-body">
+                          <th className="w-12 py-3 pl-5 pr-2">
+                            {agruparPor === "ninguno" && (
+                              <input
+                                type="checkbox"
+                                checked={todosFiltradosSeleccionados}
+                                onChange={alternarSeleccionTodos}
+                                className="h-4 w-4 accent-oxy-blue cursor-pointer"
+                                aria-label="Seleccionar todos"
+                              />
+                            )}
+                          </th>
+                          <th className="py-3 px-3">Producto</th>
+                          <th className="py-3 px-3">Categoría / Línea</th>
+                          <th className="py-3 px-3">Precio USD</th>
+                          <th className="py-3 px-3">Disponibilidad</th>
+                          <th className="py-3 px-3 text-center">Destacado</th>
+                          <th className="py-3 px-3 text-center">Estado</th>
+                          <th className="py-3 pl-3 pr-5 text-right">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {grupo.items.map((p) => {
+                          const marcado = setSeleccionadosSet.has(p.id);
+                          return (
+                            <tr
+                              key={p.id}
+                              className={`transition-colors ${
+                                marcado ? "bg-oxy-ice/55" : "hover:bg-slate-50/80"
                               }`}
                             >
-                              {p.activo ? "Visible" : "Oculto"}
-                            </span>
-                            <div className="mt-0.5 flex justify-center gap-1">
-                              <span
-                                className={`h-1 w-5 rounded-full ${
-                                  !p.activo ? "bg-slate-400" : "bg-slate-200"
-                                }`}
-                              />
-                              <span
-                                className={`h-1 w-5 rounded-full ${
-                                  p.activo ? "bg-oxy-blue" : "bg-slate-200"
-                                }`}
-                              />
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pendiente}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              manejarToggle(p.id, "activo", !p.activo);
-                            }}
-                            className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-oxy-blue"
-                          >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                              <td className="py-3 pl-5 pr-2">
+                                <input
+                                  type="checkbox"
+                                  checked={marcado}
+                                  onChange={() => alternarSeleccionUno(p.id)}
+                                  className="h-4 w-4 accent-oxy-blue cursor-pointer"
+                                  aria-label={`Seleccionar ${p.nombre}`}
+                                />
+                              </td>
 
-                        <Link
-                          href={`/admin/productos/${p.id}`}
-                          className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-oxy-title transition hover:border-oxy-blue hover:text-oxy-blue"
-                        >
-                          Editar
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
+                              <td className="py-3 px-3">
+                                <button
+                                  type="button"
+                                  onClick={() => void abrirModalEditar(p.id)}
+                                  className="flex cursor-pointer items-center gap-3 text-left group"
+                                >
+                                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-oxy-surface">
+                                    {p.imagenPrincipalUrl ? (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={p.imagenPrincipalUrl}
+                                        alt={p.nombre}
+                                        className="h-full w-full object-cover"
+                                      />
+                                    ) : (
+                                      <ProductVisualPlaceholder
+                                        nombre={p.nombre}
+                                        linea={p.lineaNombre}
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-oxy-title group-hover:text-oxy-blue">
+                                      {p.nombre}
+                                    </p>
+                                    <p className="text-xs text-oxy-body">
+                                      {p.totalImagenes} foto(s) · {p.totalVariantes} tamaño(s)
+                                    </p>
+                                  </div>
+                                </button>
+                              </td>
+
+                              <td className="py-3 px-3 text-xs">
+                                <p className="font-medium text-oxy-title">{p.categoriaNombre}</p>
+                                <p className="text-oxy-body">{p.lineaNombre ?? "—"}</p>
+                              </td>
+
+                              <td className="py-3 px-3 text-xs">
+                                <p className="font-bold text-oxy-blue">
+                                  ${Number(p.precioBaseUsd).toFixed(2)}
+                                </p>
+                                {p.precioOfertaUsd && (
+                                  <p className="text-[11px] font-semibold text-emerald-700">
+                                    Oferta: ${Number(p.precioOfertaUsd).toFixed(2)}
+                                  </p>
+                                )}
+                                {!p.mostrarPrecio && (
+                                  <p className="text-[11px] text-oxy-body">Precio oculto</p>
+                                )}
+                              </td>
+
+                              <td className="py-3 px-3 text-xs">
+                                <span
+                                  className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                    p.estadoStock === "agotado"
+                                      ? "bg-slate-800 text-white"
+                                      : p.estadoStock === "pocas_unidades"
+                                        ? "bg-amber-100 text-amber-800"
+                                        : "bg-oxy-ice text-oxy-blue"
+                                  }`}
+                                >
+                                  {p.estadoStock === "agotado"
+                                    ? "Agotado"
+                                    : p.estadoStock === "pocas_unidades"
+                                      ? "Pocas unidades"
+                                      : "Disponible"}
+                                </span>
+                              </td>
+
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  disabled={pendiente}
+                                  onClick={() => manejarToggle(p.id, "esDestacado", !p.esDestacado)}
+                                  title="Marcar en Más Vendidos"
+                                  className={`cursor-pointer rounded-full p-1.5 transition ${
+                                    p.esDestacado
+                                      ? "bg-amber-100 text-amber-600"
+                                      : "text-slate-300 hover:bg-slate-100 hover:text-amber-500"
+                                  }`}
+                                >
+                                  <Star
+                                    className={`h-4 w-4 ${p.esDestacado ? "fill-amber-500" : ""}`}
+                                  />
+                                </button>
+                              </td>
+
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  disabled={pendiente}
+                                  onClick={() => manejarToggle(p.id, "activo", !p.activo)}
+                                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                                    p.activo
+                                      ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                      : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                                  }`}
+                                >
+                                  {p.activo ? (
+                                    <Eye className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>{p.activo ? "Visible" : "Oculto"}</span>
+                                </button>
+                              </td>
+
+                              <td className="py-3 pl-3 pr-5 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void abrirModalEditar(p.id)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-oxy-title hover:border-oxy-blue hover:text-oxy-blue"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    <span>Editar</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={pendiente}
+                                    onClick={() => manejarDuplicar(p.id)}
+                                    className="cursor-pointer rounded-lg border border-slate-200 bg-white p-1.5 text-oxy-body hover:bg-slate-100 hover:text-oxy-title"
+                                    title="Duplicar producto"
+                                  >
+                                    <Copy className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={pendiente}
+                                    onClick={() => manejarEliminarUno(p)}
+                                    className="cursor-pointer rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
+                                    title="Eliminar producto"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* MODAL INDIVIDUAL DE PRODUCTO (Crear o Editar sin salir de la tabla) */}
+      {modalProductoAbierto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) cerrarModalProducto();
+          }}
+        >
+          <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-[#f6f8fb] p-5 shadow-2xl sm:p-7">
+            {cargandoModal ? (
+              <div className="flex flex-col items-center justify-center gap-3 py-20 text-oxy-blue">
+                <Loader2 className="h-7 w-7 animate-spin" />
+                <p className="text-sm font-medium">Cargando producto...</p>
+              </div>
+            ) : (
+              <ProductFormClient
+                key={productoModal?.id ?? "nuevo-modal"}
+                producto={productoModal}
+                taxonomias={taxonomias}
+                enModal
+                onCerrar={cerrarModalProducto}
+                onGuardado={(msg) => {
+                  cerrarModalProducto();
+                  mostrarFeedback(true, msg);
+                  router.refresh();
+                }}
+              />
             )}
           </div>
         </div>
+      )}
 
-        {/* Derecha (Sticky): Vista previa en vivo del producto enfocado */}
-        <div className="space-y-4 lg:sticky lg:top-28 lg:col-span-5">
-          {productoEnfocado ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-oxy-blue">
-                    Así lo ven tus clientes
-                  </p>
-                  <p className="text-xs text-oxy-body">
-                    {productoEnfocado.categoriaNombre}
-                    {productoEnfocado.lineaNombre ? ` · ${productoEnfocado.lineaNombre}` : ""}
-                  </p>
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    productoEnfocado.activo
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  {productoEnfocado.activo ? "Publicado" : "Oculto"}
-                </span>
-              </div>
-
-              {/* Tarjeta real miniatura fiel al Storefront */}
-              <div className="mx-auto max-w-[260px] space-y-2.5">
-                <div className="relative aspect-square w-full overflow-hidden bg-oxy-surface">
-                  {productoEnfocado.imagenPrincipalUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={productoEnfocado.imagenPrincipalUrl}
-                      alt={productoEnfocado.nombre}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <ProductVisualPlaceholder
-                      nombre={productoEnfocado.nombre}
-                      linea={productoEnfocado.lineaNombre}
-                    />
-                  )}
-                  {productoEnfocado.estadoStock !== "disponible" && (
-                    <span className="absolute left-2.5 top-2.5 bg-[#343434] px-2 py-0.5 text-[10px] font-medium text-white">
-                      {productoEnfocado.estadoStock === "agotado" ? "Agotado" : "Pocas unidades"}
-                    </span>
-                  )}
-                  <span className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white text-oxy-title shadow-xs">
-                    <Search className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-medium text-oxy-title">{productoEnfocado.nombre}</p>
-                  <p className="mt-0.5 text-xs text-oxy-body">
-                    {productoEnfocado.mostrarPrecio
-                      ? `$${Number(productoEnfocado.precioOfertaUsd ?? productoEnfocado.precioBaseUsd).toFixed(2)} USD`
-                      : "Consultar precio"}
-                  </p>
-                </div>
-                <div className="flex items-center justify-center gap-1.5 rounded-full bg-oxy-blue py-2 text-[11px] font-medium text-white">
-                  <MessageCircle className="h-3.5 w-3.5 text-whatsapp" />
-                  <span>Consultar por WhatsApp</span>
-                </div>
-              </div>
-
-              {/* Acciones rápidas del producto enfocado */}
-              <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4">
-                <Link
-                  href={`/admin/productos/${productoEnfocado.id}`}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-oxy-blue py-2 text-xs font-semibold text-white hover:bg-oxy-blue-dark"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  <span>Editar</span>
-                </Link>
-                <button
-                  type="button"
-                  disabled={pendiente}
-                  onClick={() => manejarDuplicar(productoEnfocado.id)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2 text-xs font-semibold text-oxy-title hover:bg-oxy-ice"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>Duplicar</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={pendiente}
-                  onClick={() => manejarEliminar(productoEnfocado)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Borrar</span>
-                </button>
-              </div>
-
-              {/* Barra visual de calidad de ficha */}
-              <div className="space-y-1.5 border-t border-slate-100 pt-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-oxy-body">Fotos cargadas</span>
-                  <span className="font-semibold text-oxy-title">
-                    {productoEnfocado.totalImagenes} foto(s) · {productoEnfocado.totalVariantes}{" "}
-                    tamaño(s)
-                  </span>
-                </div>
-                <div className="flex gap-1">
-                  <span
-                    className={`h-1.5 flex-1 rounded-full ${
-                      productoEnfocado.totalImagenes >= 1 ? "bg-oxy-blue" : "bg-slate-200"
-                    }`}
-                  />
-                  <span
-                    className={`h-1.5 flex-1 rounded-full ${
-                      productoEnfocado.totalImagenes >= 2 ? "bg-oxy-blue" : "bg-slate-200"
-                    }`}
-                  />
-                  <span
-                    className={`h-1.5 flex-1 rounded-full ${
-                      Number(productoEnfocado.precioBaseUsd) > 0 ? "bg-oxy-blue" : "bg-slate-200"
-                    }`}
-                  />
-                  <span
-                    className={`h-1.5 flex-1 rounded-full ${
-                      productoEnfocado.activo ? "bg-emerald-500" : "bg-slate-200"
-                    }`}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-oxy-body">
-              Selecciona un producto de la lista para ver su vista previa en vivo.
-            </div>
-          )}
-        </div>
-      </div>
+      {/* MODAL AGREGAR VARIOS PRODUCTOS POR GRUPO */}
+      {modalVariosAbierto && (
+        <BulkAddProductsModal
+          taxonomias={taxonomias}
+          onCerrar={() => setModalVariosAbierto(false)}
+          onGuardado={(msg) => {
+            setModalVariosAbierto(false);
+            mostrarFeedback(true, msg);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

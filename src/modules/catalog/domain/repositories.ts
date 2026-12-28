@@ -50,6 +50,14 @@ export interface IRepositorioLecturaProducto {
 
 export type BanderaProducto = "activo" | "esDestacado" | "esOferta";
 
+export interface CambiosLoteProducto {
+  activo?: boolean;
+  esDestacado?: boolean;
+  categoriaId?: string;
+  lineaId?: string | null;
+  estadoStock?: "disponible" | "pocas_unidades" | "agotado";
+}
+
 /**
  * ISP (Interface Segregation): contrato exclusivo de administración para el Dashboard.
  */
@@ -72,5 +80,14 @@ export interface IRepositorioAdminCatalogo {
     valor: boolean,
     tx?: TransaccionBD
   ): Promise<void>;
+  actualizarEnLote(
+    ids: string[],
+    cambios: CambiosLoteProducto,
+    tx: TransaccionBD
+  ): Promise<number>;
+  eliminarEnLote(
+    ids: string[],
+    tx: TransaccionBD
+  ): Promise<{ eliminados: number; publicIdsNube: string[] }>;
   eliminar(id: string, tx: TransaccionBD): Promise<{ publicIdsNube: string[]; nombre: string } | null>;
 }

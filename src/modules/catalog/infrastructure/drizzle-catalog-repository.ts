@@ -18,6 +18,7 @@ import type {
 } from "../domain/entities";
 import type {
   BanderaProducto,
+  CambiosLoteProducto,
   FiltroCatalogoPublico,
   IRepositorioAdminCatalogo,
   IRepositorioLecturaProducto,
@@ -523,6 +524,53 @@ export class RepositorioCatalogoDrizzle
         actualizadoEn: new Date(),
       })
       .where(eq(productos.id, id));
+  }
+
+  async actualizarEnLote(
+    ids: string[],
+    cambios: CambiosLoteProducto,
+    tx: TransaccionBD
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+
+    const actualizados = await tx
+      .update(productos)
+      .set({
+        ...(cambios.activo !== undefined ? { activo: cambios.activo } : {}),
+        ...(cambios.esDestacado !== undefined ? { esDestacado: cambios.esDestacado } : {}),
+        ...(cambios.categoriaId !== undefined ? { categoriaId: cambios.categoriaId } : {}),
+        ...(cambios.lineaId !== undefined ? { lineaId: cambios.lineaId } : {}),
+        ...(cambios.estadoStock !== undefined ? { estadoStock: cambios.estadoStock } : {}),
+        actualizadoEn: new Date(),
+      })
+      .where(inArray(productos.id, ids))
+      .returning({ id: productos.id });
+
+    return actualizados.length;
+  }
+
+  async eliminarEnLote(
+    ids: string[],
+    tx: TransaccionBD
+  ): Promise<{ eliminados: number; publicIdsNube: string[] }> {
+    if (ids.length === 0) return { eliminados: 0, publicIdsNube: [] };
+
+    const imgs = await tx
+      .select({ publicIdNube: imagenesProducto.publicIdNube })
+      .from(imagenesProducto)
+      .where(inArray(imagenesProducto.productoId, ids));
+
+    const borrados = await tx
+      .delete(productos)
+      .where(inArray(productos.id, ids))
+      .returning({ id: productos.id });
+
+    return {
+      eliminados: borrados.length,
+      publicIdsNube: imgs
+        .map((i) => i.publicIdNube)
+        .filter((p): p is string => Boolean(p && p.trim().length > 0)),
+    };
   }
 
   async eliminar(
