@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Lora, Roboto } from "next/font/google";
+import { AccessibilityProvider } from "@/modules/accessibility/presentation/AccessibilityProvider";
+import { AccessibilityWidget } from "@/modules/accessibility/presentation/AccessibilityWidget";
 import "./globals.css";
 
 const roboto = Roboto({
@@ -32,7 +34,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" className={`${roboto.variable} ${lora.variable}`}>
-      <body className="min-h-screen bg-white text-oxy-title antialiased">{children}</body>
+      <body className="min-h-screen bg-white text-oxy-title antialiased">
+        <AccessibilityProvider>
+          {children}
+          <AccessibilityWidget />
+        </AccessibilityProvider>
+      </body>
     </html>
   );
 }

@@ -1,0 +1,163 @@
+/* =============================================================================
+   Estilos de Accesibilidad — OxygenCeuticals Ecuador
+   Archivo dedicado para editar fácilmente Modo Oscuro, Escala de Fuente,
+   Alto Contraste y Reducción de Movimiento.
+   ============================================================================= */
+
+/* 1. ESCALA DE FUENTE PROPORCIONAL (afecta rem en toda la app) */
+html[data-escala-fuente="pequeno"] {
+  font-size: 14.5px;
+}
+
+html[data-escala-fuente="normal"] {
+  font-size: 16px;
+}
+
+html[data-escala-fuente="grande"] {
+  font-size: 18px;
+}
+
+html[data-escala-fuente="extra"] {
+  font-size: 20px;
+}
+
+/* 2. MODO OSCURO ARMÓNICO (Inspirado en Filament Dark + Oxígeno Clínico) */
+html[data-tema="oscuro"] {
+  color-scheme: dark;
+}
+
+html[data-tema="oscuro"] body {
+  background-color: #121418;
+  color: #edf2f7;
+}
+
+html[data-tema="oscuro"] .bg-white,
+html[data-tema="oscuro"] .bg-white\/95,
+html[data-tema="oscuro"] .bg-white\/98,
+html[data-tema="oscuro"] .bg-white\/90,
+html[data-tema="oscuro"] .bg-white\/85,
+html[data-tema="oscuro"] .bg-white\/80,
+html[data-tema="oscuro"] .bg-white\/75 {
+  background-color: #1b1e25 !important;
+}
+
+html[data-tema="oscuro"] .bg-oxy-canvas,
+html[data-tema="oscuro"] .bg-\[\#fbfaf7\],
+html[data-tema="oscuro"] .bg-\[\#f6f8fb\],
+html[data-tema="oscuro"] .bg-stone-50,
+html[data-tema="oscuro"] .bg-stone-50\/70,
+html[data-tema="oscuro"] .bg-stone-50\/80,
+html[data-tema="oscuro"] .bg-stone-50\/90,
+html[data-tema="oscuro"] .bg-slate-50,
+html[data-tema="oscuro"] .bg-slate-50\/70,
+html[data-tema="oscuro"] .bg-slate-50\/80,
+html[data-tema="oscuro"] .bg-slate-50\/90 {
+  background-color: #14171d !important;
+}
+
+html[data-tema="oscuro"] .bg-oxy-ice,
+html[data-tema="oscuro"] .bg-oxy-ice\/75,
+html[data-tema="oscuro"] .bg-oxy-ice\/70,
+html[data-tema="oscuro"] .bg-oxy-ice\/60,
+html[data-tema="oscuro"] .bg-oxy-ice\/55,
+html[data-tema="oscuro"] .bg-oxy-ice\/50,
+html[data-tema="oscuro"] .bg-oxy-ice\/45,
+html[data-tema="oscuro"] .bg-oxy-ice\/40,
+html[data-tema="oscuro"] .bg-oxy-ice\/35,
+html[data-tema="oscuro"] .bg-oxy-ice\/30 {
+  background-color: #182330 !important;
+}
+
+html[data-tema="oscuro"] .bg-oxy-surface {
+  background-color: #242832 !important;
+}
+
+html[data-tema="oscuro"] .bg-stone-100,
+html[data-tema="oscuro"] .bg-stone-100\/80,
+html[data-tema="oscuro"] .bg-slate-100,
+html[data-tema="oscuro"] .bg-slate-200 {
+  background-color: #252a34 !important;
+}
+
+html[data-tema="oscuro"] .text-oxy-title,
+html[data-tema="oscuro"] .text-stone-700,
+html[data-tema="oscuro"] .text-slate-700,
+html[data-tema="oscuro"] .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html[data-tema="oscuro"] .text-oxy-body,
+html[data-tema="oscuro"] .text-stone-600,
+html[data-tema="oscuro"] .text-stone-500,
+html[data-tema="oscuro"] .text-slate-600,
+html[data-tema="oscuro"] .text-slate-500 {
+  color: #aeb8c7 !important;
+}
+
+html[data-tema="oscuro"] .text-oxy-blue {
+  color: #7cc0f5 !important;
+}
+
+html[data-tema="oscuro"] .border-stone-200,
+html[data-tema="oscuro"] .border-stone-200\/90,
+html[data-tema="oscuro"] .border-stone-100,
+html[data-tema="oscuro"] .border-slate-200,
+html[data-tema="oscuro"] .border-slate-200\/80,
+html[data-tema="oscuro"] .border-slate-200\/70,
+html[data-tema="oscuro"] .border-slate-100,
+html[data-tema="oscuro"] .border-oxy-border,
+html[data-tema="oscuro"] .divide-stone-100 > :not(:last-child),
+html[data-tema="oscuro"] .divide-slate-100 > :not(:last-child),
+html[data-tema="oscuro"] .divide-oxy-border > :not(:last-child) {
+  border-color: #2c313d !important;
+}
+
+html[data-tema="oscuro"] input,
+html[data-tema="oscuro"] select,
+html[data-tema="oscuro"] textarea {
+  background-color: #14171d;
+  color: #f1f5f9;
+  border-color: #323846;
+}
+
+html[data-tema="oscuro"] input::placeholder,
+html[data-tema="oscuro"] textarea::placeholder {
+  color: #7d8796;
+}
+
+/* Mantiene el Hero legible en modo oscuro */
+html[data-tema="oscuro"] .from-\[\#e5f1fa\] {
+  --tw-gradient-from: #182330 !important;
+  --tw-gradient-via: #1b2838 !important;
+  --tw-gradient-to: #16212e !important;
+}
+
+/* 3. ALTO CONTRASTE */
+html[data-alto-contraste="true"] a,
+html[data-alto-contraste="true"] button {
+  text-underline-offset: 3px;
+}
+
+html[data-alto-contraste="true"] a:focus-visible,
+html[data-alto-contraste="true"] button:focus-visible,
+html[data-alto-contraste="true"] input:focus-visible,
+html[data-alto-contraste="true"] select:focus-visible,
+html[data-alto-contraste="true"] textarea:focus-visible {
+  outline: 3px solid #0ea5e9 !important;
+  outline-offset: 2px !important;
+}
+
+html[data-alto-contraste="true"] .border-stone-200,
+html[data-alto-contraste="true"] .border-slate-200,
+html[data-alto-contraste="true"] .border-oxy-border {
+  border-color: currentColor !important;
+}
+
+/* 4. REDUCIR ANIMACIONES Y TRANSICIONES */
+html[data-reducir-movimiento="true"],
+html[data-reducir-movimiento="true"] * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
