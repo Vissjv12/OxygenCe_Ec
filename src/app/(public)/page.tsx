@@ -368,6 +368,34 @@ export default async function StorefrontHomePage() {
           );
         }
 
+        if (sec.clave === "quiz_piel") {
+          return (
+            <section key={sec.id} className={`${fondoAlterno} px-4 py-16 sm:px-6`}>
+              <ScrollFadeIn className="mx-auto max-w-5xl rounded-2xl border border-oxy-blue/15 bg-gradient-to-r from-[#eef7fe] via-white to-[#e8f4fc] p-8 sm:p-12 text-center space-y-4">
+                <span className="inline-block rounded-full bg-white px-4 py-1 text-xs font-semibold uppercase tracking-widest text-oxy-blue">
+                  Consulta de Piel en 1 Minuto
+                </span>
+                <h2 className="font-serif text-2xl font-semibold text-oxy-title sm:text-3xl">
+                  {sec.titulo}
+                </h2>
+                <p className="mx-auto max-w-2xl text-sm sm:text-base text-oxy-body">
+                  {sec.subtitulo ||
+                    "¿No sabes qué producto elegir? Responde 6 preguntas rápidas y descubre tu rutina ideal según tu piel y clima en Ecuador."}
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/consulta-piel"
+                    className="inline-flex items-center gap-2 rounded-[25px] bg-oxy-blue px-8 py-3 text-sm font-medium text-white transition hover:bg-oxy-blue-dark"
+                  >
+                    <span>Hacer el Quiz de Piel</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </ScrollFadeIn>
+            </section>
+          );
+        }
+
         if (sec.clave === "nosotros") {
           return (
             <section

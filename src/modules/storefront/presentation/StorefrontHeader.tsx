@@ -30,6 +30,7 @@ export function StorefrontHeader({
     (seccionesActivas["anuncio_superior"] ?? true) &&
     config.redesContacto.anuncioTexto.trim().length > 0;
   const mostrarTratamientos = Boolean(seccionesActivas["tratamientos_ec"]);
+  const mostrarQuiz = seccionesActivas["quiz_piel"] ?? true;
   const mostrarNosotros = seccionesActivas["nosotros"] ?? true;
 
   const manejarBusqueda = (e: React.FormEvent) => {
@@ -284,6 +285,12 @@ export function StorefrontHeader({
               )}
             </div>
 
+            {mostrarQuiz && (
+              <Link href="/consulta-piel" className="py-1 transition hover:opacity-75">
+                Consulta de Piel
+              </Link>
+            )}
+
             {mostrarTratamientos && (
               <Link href="/#tratamientos_ec" className="py-1 transition hover:opacity-75">
                 Tratamientos
@@ -341,6 +348,15 @@ export function StorefrontHeader({
                 >
                   OFERTAS
                 </Link>
+                {mostrarQuiz && (
+                  <Link
+                    href="/consulta-piel"
+                    onClick={() => setDrawerMovil(false)}
+                    className="block py-1"
+                  >
+                    CONSULTA DE PIEL (QUIZ)
+                  </Link>
+                )}
                 {mostrarTratamientos && (
                   <Link
                     href="/#tratamientos_ec"

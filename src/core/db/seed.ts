@@ -352,13 +352,22 @@ async function seed() {
         ordenVisual: 6,
       },
       {
+        clave: "quiz_piel",
+        tipoModulo: "quiz",
+        titulo: "Descubre tu Rutina Ideal",
+        subtitulo: "Quiz de piel personalizado según tu edad, necesidades y clima en Ecuador",
+        ubicacion: "ambos",
+        habilitada: true,
+        ordenVisual: 7,
+      },
+      {
         clave: "nosotros",
         tipoModulo: "banner",
         titulo: "Nosotros",
         subtitulo: "Respaldo clínico dermocosmético de Corea del Sur",
         ubicacion: "ambos",
         habilitada: true,
-        ordenVisual: 7,
+        ordenVisual: 8,
       },
     ];
 

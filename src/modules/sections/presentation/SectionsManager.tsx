@@ -69,6 +69,11 @@ const explicacionPorClave: Record<string, { titulo: string; texto: string }> = {
     texto:
       "Activa un apartado dedicado a tus tratamientos con galería de fotos, descripción clara y botón hacia WhatsApp o enlace externo.",
   },
+  quiz_piel: {
+    titulo: "Quiz de Consulta de Piel",
+    texto:
+      "Cuestionario interactivo de 6 pasos que recomienda productos reales de tu catálogo según edad, necesidad de piel, clima e ingredientes.",
+  },
   nosotros: {
     titulo: "Sección Nosotros",
     texto:
