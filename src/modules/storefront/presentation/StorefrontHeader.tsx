@@ -129,7 +129,7 @@ export function StorefrontHeader({
               <img
                 src="/sitio/marca/logo-principal.png"
                 alt="OxygenCeuticals Ecuador"
-                className="h-9 w-auto max-w-[210px] object-contain sm:h-11 sm:max-w-[260px]"
+                className="oxy-brand-logo h-9 w-auto max-w-[210px] object-contain sm:h-11 sm:max-w-[260px]"
               />
               <span className="mt-0.5 block text-[10px] tracking-[0.18em] text-oxy-body uppercase">
                 {config.redesContacto.marcaTagline}

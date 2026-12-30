@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import { obtenerDb, type TransaccionBD } from "@/core/db";
 import {
   categorias,
@@ -56,7 +56,7 @@ export class RepositorioCatalogoDrizzle
     return { categorias: cats, lineas, necesidades: necs };
   }
 
-  async listarPublicos(filtro: FiltroCatalogoPublico): Promise<ResumenProducto[]> {
+  private async construirCondicionesPublicas(filtro: FiltroCatalogoPublico) {
     const db = obtenerDb();
     const condiciones = [eq(productos.activo, true)];
 
@@ -83,7 +83,7 @@ export class RepositorioCatalogoDrizzle
         .from(categorias)
         .where(eq(categorias.slug, filtro.categoriaSlug))
         .limit(1);
-      if (!cat) return [];
+      if (!cat) return null;
       condiciones.push(eq(productos.categoriaId, cat.id));
     }
 
@@ -93,7 +93,7 @@ export class RepositorioCatalogoDrizzle
         .from(lineasProducto)
         .where(eq(lineasProducto.slug, filtro.lineaSlug))
         .limit(1);
-      if (!linea) return [];
+      if (!linea) return null;
       condiciones.push(eq(productos.lineaId, linea.id));
     }
 
@@ -103,15 +103,36 @@ export class RepositorioCatalogoDrizzle
         .from(necesidadesPiel)
         .where(eq(necesidadesPiel.slug, filtro.necesidadSlug))
         .limit(1);
-      if (!nec) return [];
+      if (!nec) return null;
       const rels = await db
         .select({ productoId: productoNecesidades.productoId })
         .from(productoNecesidades)
         .where(eq(productoNecesidades.necesidadId, nec.id));
       const ids = rels.map((r) => r.productoId);
-      if (ids.length === 0) return [];
+      if (ids.length === 0) return null;
       condiciones.push(inArray(productos.id, ids));
     }
+
+    return condiciones;
+  }
+
+  async contarPublicos(filtro: FiltroCatalogoPublico): Promise<number> {
+    const condiciones = await this.construirCondicionesPublicas(filtro);
+    if (!condiciones) return 0;
+
+    const db = obtenerDb();
+    const [res] = await db
+      .select({ total: count() })
+      .from(productos)
+      .where(and(...condiciones));
+    return Number(res?.total ?? 0);
+  }
+
+  async listarPublicos(filtro: FiltroCatalogoPublico): Promise<ResumenProducto[]> {
+    const condiciones = await this.construirCondicionesPublicas(filtro);
+    if (!condiciones) return [];
+
+    const db = obtenerDb();
 
     const ordenamiento = (() => {
       switch (filtro.orden) {

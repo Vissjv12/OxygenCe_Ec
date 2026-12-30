@@ -125,11 +125,20 @@ html[data-tema="oscuro"] textarea::placeholder {
   color: #7d8796;
 }
 
-/* Mantiene el Hero legible en modo oscuro */
-html[data-tema="oscuro"] .from-\[\#e5f1fa\] {
+/* Mantiene el Hero, Quiz, Logo y Logos de Clínicas legibles en modo oscuro */
+html[data-tema="oscuro"] .from-\[\#e5f1fa\],
+html[data-tema="oscuro"] .from-\[\#eef7fe\] {
   --tw-gradient-from: #182330 !important;
   --tw-gradient-via: #1b2838 !important;
   --tw-gradient-to: #16212e !important;
+}
+
+html[data-tema="oscuro"] .oxy-brand-logo {
+  filter: brightness(0) invert(1);
+}
+
+html[data-tema="oscuro"] .oxy-partner-tile {
+  background-color: #f8fafc !important;
 }
 
 /* 3. ALTO CONTRASTE */

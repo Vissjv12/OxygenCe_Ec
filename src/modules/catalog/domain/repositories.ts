@@ -45,6 +45,7 @@ export interface ResumenProducto {
 export interface IRepositorioLecturaProducto {
   obtenerTaxonomias(): Promise<TaxonomiasCatalogo>;
   listarPublicos(filtro: FiltroCatalogoPublico): Promise<ResumenProducto[]>;
+  contarPublicos(filtro: FiltroCatalogoPublico): Promise<number>;
   obtenerDetallePorSlug(slug: string): Promise<ProductoDetalleCompleto | null>;
 }
 

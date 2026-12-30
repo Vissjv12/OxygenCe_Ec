@@ -399,7 +399,7 @@ export default async function NosotrosPage() {
             {logosPartners.map((partner) => (
               <div
                 key={partner.url}
-                className="flex h-20 items-center justify-center rounded-xl border border-oxy-border bg-white px-4 py-3"
+                className="oxy-partner-tile flex h-20 items-center justify-center rounded-xl border border-oxy-border bg-white px-4 py-3"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img

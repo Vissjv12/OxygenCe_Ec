@@ -57,6 +57,31 @@ export async function obtenerProductosCatalogoPublico(
   return repositorioCatalogo.listarPublicos(filtro);
 }
 
+export async function obtenerCatalogoPublicoPaginado(filtro: FiltroCatalogoPublico): Promise<{
+  productos: ResumenProducto[];
+  total: number;
+  pagina: number;
+  totalPaginas: number;
+  limite: number;
+}> {
+  const limite = Math.min(Math.max(filtro.limite ?? 32, 1), 64);
+  const paginaSolicitada = Math.max(filtro.pagina ?? 1, 1);
+  const total = await repositorioCatalogo.contarPublicos(filtro);
+  const totalPaginas = Math.max(1, Math.ceil(total / limite));
+  const pagina = Math.min(paginaSolicitada, totalPaginas);
+
+  const productos =
+    total > 0 ? await repositorioCatalogo.listarPublicos({ ...filtro, pagina, limite }) : [];
+
+  return {
+    productos,
+    total,
+    pagina,
+    totalPaginas,
+    limite,
+  };
+}
+
 export async function obtenerProductoPublicoPorSlug(slug: string): Promise<{
   producto: ProductoDetalleCompleto | null;
   relacionados: ResumenProducto[];

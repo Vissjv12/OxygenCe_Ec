@@ -668,7 +668,7 @@ export default async function StorefrontHomePage() {
                     {logosPartners.slice(0, 15).map((partner) => (
                       <div
                         key={partner.url}
-                        className="flex h-16 items-center justify-center rounded-lg border border-oxy-border/70 bg-white px-3 py-2"
+                        className="oxy-partner-tile flex h-16 items-center justify-center rounded-lg border border-oxy-border/70 bg-white px-3 py-2"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
