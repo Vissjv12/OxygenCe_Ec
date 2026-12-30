@@ -456,7 +456,7 @@ async function main() {
           configuracionJson: { slides: slidesHero },
           actualizadoEn: new Date(),
         })
-        .where(eq(seccionesSitio.clave, "hero_principal"));
+        .where(eq(seccionesSitio.clave, "hero"));
     }
 
     // 4. Enriquecer sección "sobre_nosotros" con fotos de historia, certificaciones y clínicas aliadas
@@ -499,7 +499,7 @@ async function main() {
         },
         actualizadoEn: new Date(),
       })
-      .where(eq(seccionesSitio.clave, "sobre_nosotros"));
+      .where(eq(seccionesSitio.clave, "nosotros"));
 
     // 5. Enriquecer elementos de "tratamientos_ec" con fotos reales de clínicas/Oxyfacial (si existen)
     const [secTratamientos] = await tx

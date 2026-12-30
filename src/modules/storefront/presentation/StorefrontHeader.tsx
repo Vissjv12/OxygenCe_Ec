@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Menu, MessageCircle, Search, X } from "lucide-react";
@@ -25,6 +25,61 @@ export function StorefrontHeader({
   const [consulta, setConsulta] = useState("");
   const [drawerMovil, setDrawerMovil] = useState(false);
   const [megaAbierto, setMegaAbierto] = useState(false);
+  const cierreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const megaContenedorRef = useRef<HTMLDivElement | null>(null);
+
+  const abrirMega = () => {
+    if (cierreTimerRef.current) {
+      clearTimeout(cierreTimerRef.current);
+      cierreTimerRef.current = null;
+    }
+    setMegaAbierto(true);
+  };
+
+  const programarCierreMega = () => {
+    if (cierreTimerRef.current) {
+      clearTimeout(cierreTimerRef.current);
+    }
+    cierreTimerRef.current = setTimeout(() => {
+      setMegaAbierto(false);
+      cierreTimerRef.current = null;
+    }, 240);
+  };
+
+  const cerrarMegaInmediato = () => {
+    if (cierreTimerRef.current) {
+      clearTimeout(cierreTimerRef.current);
+      cierreTimerRef.current = null;
+    }
+    setMegaAbierto(false);
+  };
+
+  useEffect(() => {
+    if (!megaAbierto) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cerrarMegaInmediato();
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        megaContenedorRef.current &&
+        !megaContenedorRef.current.contains(e.target as Node)
+      ) {
+        cerrarMegaInmediato();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [megaAbierto]);
+
+  useEffect(() => {
+    return () => {
+      if (cierreTimerRef.current) clearTimeout(cierreTimerRef.current);
+    };
+  }, []);
 
   const mostrarAnuncio =
     (seccionesActivas["anuncio_superior"] ?? true) &&
@@ -164,121 +219,143 @@ export function StorefrontHeader({
 
           {/* Navegación principal centrada (escritorio) */}
           <nav
-            className="relative hidden items-center justify-center gap-8 pb-3.5 pt-1 text-sm uppercase tracking-wide text-oxy-blue md:flex"
+            className="relative hidden items-center justify-center gap-8 text-sm uppercase tracking-wide text-oxy-blue md:flex"
             aria-label="Navegación principal"
           >
-            <Link href="/" className="py-1 transition hover:opacity-75">
+            <Link href="/" className="pb-3.5 pt-2 transition hover:opacity-75">
               Inicio
             </Link>
 
-            <Link href="/productos?destacados=1" className="py-1 transition hover:opacity-75">
+            <Link href="/productos?destacados=1" className="pb-3.5 pt-2 transition hover:opacity-75">
               Más Vendidos
             </Link>
 
-            <Link href="/productos?ofertas=1" className="py-1 transition hover:opacity-75">
+            <Link href="/productos?ofertas=1" className="pb-3.5 pt-2 transition hover:opacity-75">
               Ofertas
             </Link>
 
-            {/* Mega-menú PRODUCTOS de 4 columnas */}
+            {/* Mega-menú PRODUCTOS de 4 columnas (sin brecha vertical y con cierre suave) */}
             <div
-              className="static py-1"
-              onMouseEnter={() => setMegaAbierto(true)}
-              onMouseLeave={() => setMegaAbierto(false)}
+              ref={megaContenedorRef}
+              className="static flex items-center"
+              onMouseEnter={abrirMega}
+              onMouseLeave={programarCierreMega}
             >
-              <Link
-                href="/productos"
-                className="inline-flex items-center gap-1 font-medium transition hover:opacity-75"
-              >
-                <span>Productos</span>
-                <ChevronDown className="h-3.5 w-3.5" />
-              </Link>
+              <div className="inline-flex items-center gap-1 pb-3.5 pt-2">
+                <Link
+                  href="/productos"
+                  onClick={cerrarMegaInmediato}
+                  className="font-medium transition hover:opacity-75"
+                >
+                  Productos
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => (megaAbierto ? cerrarMegaInmediato() : abrirMega())}
+                  aria-expanded={megaAbierto}
+                  aria-label="Desplegar categorías de productos"
+                  className="cursor-pointer rounded p-0.5 transition hover:bg-oxy-ice"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                      megaAbierto ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+              </div>
 
               {megaAbierto && (
-                <div className="absolute left-0 right-0 top-full z-50 border-t border-oxy-border bg-white shadow-lg">
-                  <div className="mx-auto grid max-w-6xl grid-cols-4 gap-8 px-6 py-8 normal-case text-left">
-                    <div>
-                      <Link
-                        href="/productos"
-                        onClick={() => setMegaAbierto(false)}
-                        className="mb-3 block border-b border-oxy-border pb-2 text-xs font-bold uppercase tracking-wider text-oxy-blue"
-                      >
-                        Todos los Productos
-                      </Link>
-                      <ul className="space-y-2 text-sm text-oxy-body">
-                        {taxonomias.categorias.map((cat) => (
-                          <li key={cat.id}>
-                            <Link
-                              href={`/productos?categoria=${cat.slug}`}
-                              onClick={() => setMegaAbierto(false)}
-                              className="transition hover:text-oxy-blue"
-                            >
-                              {cat.nombre}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <p className="mb-3 border-b border-oxy-border pb-2 text-xs font-bold uppercase tracking-wider text-oxy-blue">
-                        Necesidad de Piel
-                      </p>
-                      <ul className="space-y-2 text-sm text-oxy-body">
-                        {taxonomias.necesidades.map((nec) => (
-                          <li key={nec.id}>
-                            <Link
-                              href={`/productos?necesidad=${nec.slug}`}
-                              onClick={() => setMegaAbierto(false)}
-                              className="transition hover:text-oxy-blue"
-                            >
-                              {nec.nombre}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <p className="mb-3 border-b border-oxy-border pb-2 text-xs font-bold uppercase tracking-wider text-oxy-blue">
-                        Por Línea
-                      </p>
-                      <ul className="space-y-2 text-sm text-oxy-body">
-                        {taxonomias.lineas.map((lin) => (
-                          <li key={lin.id}>
-                            <Link
-                              href={`/productos?linea=${lin.slug}`}
-                              onClick={() => setMegaAbierto(false)}
-                              className="transition hover:text-oxy-blue"
-                            >
-                              {lin.nombre}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="flex flex-col justify-between rounded-xl bg-oxy-ice p-5">
-                      <div className="space-y-2">
-                        <span className="text-xs font-bold uppercase tracking-wider text-oxy-blue">
-                          Asesoría en Ecuador
-                        </span>
-                        <h3 className="text-base font-bold text-oxy-title">
-                          ¿Buscas tu rutina ideal?
-                        </h3>
-                        <p className="text-xs leading-relaxed text-oxy-body">
-                          Escríbenos directamente por WhatsApp para recibir orientación según tu tipo
-                          de piel y disponibilidad de productos.
-                        </p>
+                <div
+                  onMouseEnter={abrirMega}
+                  onMouseLeave={programarCierreMega}
+                  className="absolute left-0 right-0 top-full z-50 -mt-1 pt-1"
+                >
+                  <div className="border-t border-oxy-border bg-white shadow-xl">
+                    <div className="mx-auto grid max-w-6xl grid-cols-4 gap-8 px-6 py-8 normal-case text-left">
+                      <div>
+                        <Link
+                          href="/productos"
+                          onClick={cerrarMegaInmediato}
+                          className="mb-3 block border-b border-oxy-border pb-2 text-xs font-bold uppercase tracking-wider text-oxy-blue"
+                        >
+                          Todos los Productos
+                        </Link>
+                        <ul className="space-y-2 text-sm text-oxy-body">
+                          {taxonomias.categorias.map((cat) => (
+                            <li key={cat.id}>
+                              <Link
+                                href={`/productos?categoria=${cat.slug}`}
+                                onClick={cerrarMegaInmediato}
+                                className="block py-0.5 transition hover:text-oxy-blue"
+                              >
+                                {cat.nombre}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                      <a
-                        href={whatsappGeneralHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-4 inline-flex items-center justify-center gap-2 rounded-[25px] bg-oxy-blue px-5 py-2.5 text-xs font-medium text-white transition hover:bg-oxy-blue-dark"
-                      >
-                        <MessageCircle className="h-4 w-4 text-whatsapp" />
-                        <span>Consultar ahora</span>
-                      </a>
+
+                      <div>
+                        <p className="mb-3 border-b border-oxy-border pb-2 text-xs font-bold uppercase tracking-wider text-oxy-blue">
+                          Necesidad de Piel
+                        </p>
+                        <ul className="space-y-2 text-sm text-oxy-body">
+                          {taxonomias.necesidades.map((nec) => (
+                            <li key={nec.id}>
+                              <Link
+                                href={`/productos?necesidad=${nec.slug}`}
+                                onClick={cerrarMegaInmediato}
+                                className="block py-0.5 transition hover:text-oxy-blue"
+                              >
+                                {nec.nombre}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div>
+                        <p className="mb-3 border-b border-oxy-border pb-2 text-xs font-bold uppercase tracking-wider text-oxy-blue">
+                          Por Línea
+                        </p>
+                        <ul className="space-y-2 text-sm text-oxy-body">
+                          {taxonomias.lineas.map((lin) => (
+                            <li key={lin.id}>
+                              <Link
+                                href={`/productos?linea=${lin.slug}`}
+                                onClick={cerrarMegaInmediato}
+                                className="block py-0.5 transition hover:text-oxy-blue"
+                              >
+                                {lin.nombre}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="flex flex-col justify-between rounded-xl bg-oxy-ice p-5">
+                        <div className="space-y-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-oxy-blue">
+                            Asesoría en Ecuador
+                          </span>
+                          <h3 className="text-base font-bold text-oxy-title">
+                            ¿Buscas tu rutina ideal?
+                          </h3>
+                          <p className="text-xs leading-relaxed text-oxy-body">
+                            Escríbenos directamente por WhatsApp para recibir orientación según tu tipo
+                            de piel y disponibilidad de productos.
+                          </p>
+                        </div>
+                        <a
+                          href={whatsappGeneralHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-4 inline-flex items-center justify-center gap-2 rounded-[25px] bg-oxy-blue px-5 py-2.5 text-xs font-medium text-white transition hover:bg-oxy-blue-dark"
+                        >
+                          <MessageCircle className="h-4 w-4 text-whatsapp" />
+                          <span>Consultar ahora</span>
+                        </a>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -286,19 +363,19 @@ export function StorefrontHeader({
             </div>
 
             {mostrarQuiz && (
-              <Link href="/consulta-piel" className="py-1 transition hover:opacity-75">
+              <Link href="/consulta-piel" className="pb-3.5 pt-2 transition hover:opacity-75">
                 Consulta de Piel
               </Link>
             )}
 
             {mostrarTratamientos && (
-              <Link href="/#tratamientos_ec" className="py-1 transition hover:opacity-75">
+              <Link href="/#tratamientos_ec" className="pb-3.5 pt-2 transition hover:opacity-75">
                 Tratamientos
               </Link>
             )}
 
             {mostrarNosotros && (
-              <Link href="/#nosotros" className="py-1 transition hover:opacity-75">
+              <Link href="/nosotros" className="pb-3.5 pt-2 transition hover:opacity-75">
                 Nosotros
               </Link>
             )}
@@ -368,7 +445,7 @@ export function StorefrontHeader({
                 )}
                 {mostrarNosotros && (
                   <Link
-                    href="/#nosotros"
+                    href="/nosotros"
                     onClick={() => setDrawerMovil(false)}
                     className="block py-1"
                   >

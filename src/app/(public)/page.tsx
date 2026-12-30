@@ -401,26 +401,39 @@ export default async function StorefrontHomePage() {
             <section
               id="nosotros"
               key={sec.id}
-              className="bg-gradient-to-r from-[#28486b] via-oxy-blue to-[#3d6d9c] px-4 py-20 text-white sm:px-6"
+              className="relative overflow-hidden bg-[#23415f] px-4 py-20 text-white sm:px-6"
             >
-              <ScrollFadeIn className="mx-auto max-w-3xl text-center space-y-5">
-                <span className="text-xs font-semibold uppercase tracking-widest opacity-85">
-                  Soluciones Dermocosméticas de Corea del Sur
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/sitio/historia/brandstory-hero.jpg"
+                alt="OxygenCeuticals — Historia de la Marca"
+                className="absolute inset-0 h-full w-full object-cover opacity-25"
+              />
+              <ScrollFadeIn className="relative mx-auto max-w-4xl text-center space-y-5">
+                <span className="inline-block rounded-full border border-white/25 bg-white/10 px-4 py-1 text-xs font-semibold uppercase tracking-[0.2em]">
+                  Origen Corea del Sur · Dermocosmética con Oxígeno Puro
                 </span>
-                <h2 className="text-3xl font-bold sm:text-4xl">{sec.titulo}</h2>
-                <p className="text-base leading-relaxed opacity-90">
+                <h2 className="font-serif text-3xl font-semibold sm:text-4xl">{sec.titulo}</h2>
+                <p className="mx-auto max-w-2xl text-base leading-relaxed text-white/90">
                   {sec.subtitulo ||
-                    "OxygenCeuticals combina ciencia dermatológica coreana e infusión de oxígeno puro para restaurar la vitalidad y barrera de tu piel. En Ecuador te acompañamos directamente para elegir la rutina ideal."}
+                    "OxygenCeuticals combina ciencia dermatológica coreana, oxígeno puro y certificaciones ISO 22716 para restaurar la vitalidad y barrera de tu piel. Conoce el origen real de la marca y accede a sus fórmulas en Ecuador."}
                 </p>
-                <div className="pt-2">
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+                  <Link
+                    href="/nosotros"
+                    className="inline-flex items-center gap-2 rounded-[25px] bg-white px-7 py-2.5 text-sm font-semibold text-oxy-blue transition hover:bg-oxy-ice"
+                  >
+                    <span>Conocer la Historia de la Marca</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
                   <a
                     href={whatsappGeneralHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-[25px] border-2 border-white px-8 py-2.5 text-sm font-medium text-white transition hover:bg-white hover:text-oxy-blue"
+                    className="inline-flex items-center gap-2 rounded-[25px] border-2 border-white px-7 py-2.5 text-sm font-medium text-white transition hover:bg-white hover:text-oxy-blue"
                   >
                     <MessageCircle className="h-4 w-4 text-whatsapp" />
-                    <span>Hablar con un Asesor en Ecuador</span>
+                    <span>Asesoría en Ecuador</span>
                   </a>
                 </div>
               </ScrollFadeIn>

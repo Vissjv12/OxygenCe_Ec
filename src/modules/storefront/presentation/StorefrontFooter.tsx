@@ -132,12 +132,18 @@ export function StorefrontFooter({ config, whatsappGeneralHref }: StorefrontFoot
                 {redesContacto.horario && <p className="text-xs">{redesContacto.horario}</p>}
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <p className="font-semibold text-oxy-title">Origen de la Marca</p>
                 <p className="text-xs leading-relaxed">
                   Fórmulas dermocosméticas basadas en oxígeno puro desarrolladas en Seúl, República
                   de Corea, disponibles para clientes en Ecuador.
                 </p>
+                <Link
+                  href="/nosotros"
+                  className="inline-block text-xs font-medium text-oxy-blue hover:underline"
+                >
+                  Conocer la Historia de la Marca →
+                </Link>
               </div>
             </div>
           </div>
