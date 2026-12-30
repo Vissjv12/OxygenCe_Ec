@@ -8,7 +8,7 @@ import {
 import { ProductDetailClient } from "@/modules/storefront/presentation/ProductDetailClient";
 import { ProductGalleryGrid } from "@/modules/storefront/presentation/ProductGalleryGrid";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

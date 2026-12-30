@@ -9,7 +9,7 @@ import {
 import { ScrollFadeIn } from "@/modules/storefront/presentation/ScrollFadeIn";
 import { SectionViewTracker } from "@/modules/storefront/presentation/SectionViewTracker";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Nosotros — Historia de la Marca | OxygenCeuticals Ecuador",

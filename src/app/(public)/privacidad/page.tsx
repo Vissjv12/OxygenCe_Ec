@@ -7,7 +7,7 @@ import {
 } from "@/modules/storefront/application/storefront-service";
 import { SectionViewTracker } from "@/modules/storefront/presentation/SectionViewTracker";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Política de Privacidad y Protección de Datos (LOPDP Ecuador)",

@@ -10,6 +10,7 @@ import { cerrarPoolDb, ejecutarTransaccionAcid, obtenerDb } from "../src/core/db
 import { imagenesProducto, productos } from "../src/core/db/schema";
 
 const MAX_BYTES_CLOUDINARY_FREE = 9.8 * 1024 * 1024; // Margen seguro bajo el límite de 10 MB por imagen en plan gratuito
+const CONCURRENCIA = 5;
 
 function obtenerCredencialesCloudinary() {
   const cloudName = (process.env.CLOUDINARY_CLOUD_NAME ?? "").trim();
@@ -24,10 +25,7 @@ function obtenerCredencialesCloudinary() {
   return { cloudName, apiKey, apiSecret };
 }
 
-function firmarParametros(
-  params: Record<string, string>,
-  apiSecret: string
-): string {
+function firmarParametros(params: Record<string, string>, apiSecret: string): string {
   const cadena = Object.keys(params)
     .sort()
     .map((k) => `${k}=${params[k]}`)
@@ -83,13 +81,30 @@ async function subirArchivoACloudinary(
 
   if (!res.ok) {
     const detalle = await res.text().catch(() => "");
-    throw new Error(`Cloudinary HTTP ${res.status} al subir ${rutaRelativaPublic}: ${detalle.slice(0, 200)}`);
+    throw new Error(
+      `Cloudinary HTTP ${res.status} al subir ${rutaRelativaPublic}: ${detalle.slice(0, 200)}`
+    );
   }
 
   const data = (await res.json()) as { secure_url: string; public_id: string };
-  // Inyectar transformación automática f_auto,q_auto en URL de entrega para ahorrar ancho de banda
   const urlOptimizada = data.secure_url.replace("/upload/", "/upload/f_auto,q_auto/");
   return { url: urlOptimizada, publicId: data.public_id };
+}
+
+async function ejecutarConConcurrencia<T>(
+  items: T[],
+  limite: number,
+  tarea: (item: T, indice: number) => Promise<void>
+): Promise<void> {
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limite, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      await tarea(items[idx]!, idx);
+    }
+  });
+  await Promise.all(workers);
 }
 
 async function main() {
@@ -97,9 +112,9 @@ async function main() {
   const creds = obtenerCredencialesCloudinary();
   const db = obtenerDb();
 
-  console.log("\nIniciando migración de imágenes locales (/productos/...) → Cloudinary CDN...");
+  console.log("\nIniciando migración paralela (/productos/...) → Cloudinary CDN...");
   if (soloGaleria) {
-    console.log("Modo --solo-galeria activo: solo se subirán fotos de galería (imagenes_producto).");
+    console.log("Modo --solo-galeria activo: solo se subirán fotos de galería.");
   }
 
   const todosProductos = await db
@@ -115,102 +130,113 @@ async function main() {
   let detalleSubidas = 0;
   let omitidasPorTamano = 0;
   let yaEnNube = 0;
+  let errores = 0;
+  let completados = 0;
 
-  for (let i = 0; i < todosProductos.length; i += 1) {
-    const prod = todosProductos[i]!;
-    const imgs = await db
-      .select()
-      .from(imagenesProducto)
-      .where(eq(imagenesProducto.productoId, prod.id));
+  await ejecutarConConcurrencia(todosProductos, CONCURRENCIA, async (prod) => {
+    try {
+      const imgs = await db
+        .select()
+        .from(imagenesProducto)
+        .where(eq(imagenesProducto.productoId, prod.id));
 
-    let cambiosProducto = false;
+      let cambiosProducto = false;
 
-    // 1. Migrar galería principal (imagenes_producto)
-    for (const img of imgs) {
-      if (img.url.startsWith("https://")) {
-        yaEnNube += 1;
-        continue;
-      }
-      if (!img.url.startsWith("/productos/")) continue;
+      // 1. Migrar galería principal (imagenes_producto)
+      for (const img of imgs) {
+        if (img.url.startsWith("https://")) {
+          yaEnNube += 1;
+          continue;
+        }
+        if (!img.url.startsWith("/productos/")) continue;
 
-      const nombreSinExt = path.basename(img.url, path.extname(img.url));
-      const res = await subirArchivoACloudinary(
-        img.url,
-        `oxygenceuticals-ec/productos/${prod.slug}`,
-        `gal-${nombreSinExt}`,
-        creds
-      );
+        const nombreSinExt = path.basename(img.url, path.extname(img.url));
+        const res = await subirArchivoACloudinary(
+          img.url,
+          `oxygenceuticals-ec/productos/${prod.slug}`,
+          `gal-${nombreSinExt}`,
+          creds
+        );
 
-      if ("omitidoPorTamano" in res) {
-        omitidasPorTamano += 1;
-        console.warn(`  [OMITIDO >9.8MB (${res.mb}MB)] ${img.url}`);
-        continue;
-      }
-
-      await db
-        .update(imagenesProducto)
-        .set({ url: res.url, publicIdNube: res.publicId })
-        .where(eq(imagenesProducto.id, img.id));
-      galeriaSubidas += 1;
-      cambiosProducto = true;
-    }
-
-    // 2. Migrar banners de detalle (productos.metadatos_extra.imagenesDetalle)
-    if (!soloGaleria) {
-      const meta = (prod.metadatosExtra ?? {}) as Record<string, unknown>;
-      const listaDetalle = Array.isArray(meta.imagenesDetalle)
-        ? meta.imagenesDetalle.filter((u): u is string => typeof u === "string")
-        : [];
-
-      if (listaDetalle.some((u) => u.startsWith("/productos/"))) {
-        const nuevasUrlsDetalle: string[] = [];
-        for (const urlDet of listaDetalle) {
-          if (urlDet.startsWith("https://")) {
-            nuevasUrlsDetalle.push(urlDet);
-            yaEnNube += 1;
-            continue;
-          }
-          if (!urlDet.startsWith("/productos/")) continue;
-
-          const nombreSinExt = path.basename(urlDet, path.extname(urlDet));
-          const res = await subirArchivoACloudinary(
-            urlDet,
-            `oxygenceuticals-ec/productos/${prod.slug}/detalle`,
-            nombreSinExt,
-            creds
-          );
-
-          if ("omitidoPorTamano" in res) {
-            omitidasPorTamano += 1;
-            console.warn(`  [OMITIDO GIF >9.8MB (${res.mb}MB)] ${urlDet}`);
-            continue;
-          }
-
-          nuevasUrlsDetalle.push(res.url);
-          detalleSubidas += 1;
+        if ("omitidoPorTamano" in res) {
+          omitidasPorTamano += 1;
+          console.warn(`  [OMITIDO >9.8MB (${res.mb}MB)] ${img.url}`);
+          continue;
         }
 
-        await ejecutarTransaccionAcid(async (tx) => {
-          await tx
-            .update(productos)
-            .set({
-              metadatosExtra: { ...meta, imagenesDetalle: nuevasUrlsDetalle },
-              actualizadoEn: new Date(),
-            })
-            .where(eq(productos.id, prod.id));
-        });
+        await db
+          .update(imagenesProducto)
+          .set({ url: res.url, publicIdNube: res.publicId })
+          .where(eq(imagenesProducto.id, img.id));
+        galeriaSubidas += 1;
         cambiosProducto = true;
       }
-    }
 
-    if (cambiosProducto) {
-      console.log(`  [${i + 1}/${todosProductos.length}] Migrado: ${prod.nombre}`);
+      // 2. Migrar banners de detalle (productos.metadatos_extra.imagenesDetalle)
+      if (!soloGaleria) {
+        const meta = (prod.metadatosExtra ?? {}) as Record<string, unknown>;
+        const listaDetalle = Array.isArray(meta.imagenesDetalle)
+          ? meta.imagenesDetalle.filter((u): u is string => typeof u === "string")
+          : [];
+
+        if (listaDetalle.some((u) => u.startsWith("/productos/"))) {
+          const nuevasUrlsDetalle: string[] = [];
+          for (const urlDet of listaDetalle) {
+            if (urlDet.startsWith("https://")) {
+              nuevasUrlsDetalle.push(urlDet);
+              yaEnNube += 1;
+              continue;
+            }
+            if (!urlDet.startsWith("/productos/")) continue;
+
+            const nombreSinExt = path.basename(urlDet, path.extname(urlDet));
+            const res = await subirArchivoACloudinary(
+              urlDet,
+              `oxygenceuticals-ec/productos/${prod.slug}/detalle`,
+              nombreSinExt,
+              creds
+            );
+
+            if ("omitidoPorTamano" in res) {
+              omitidasPorTamano += 1;
+              continue;
+            }
+
+            nuevasUrlsDetalle.push(res.url);
+            detalleSubidas += 1;
+          }
+
+          await ejecutarTransaccionAcid(async (tx) => {
+            await tx
+              .update(productos)
+              .set({
+                metadatosExtra: { ...meta, imagenesDetalle: nuevasUrlsDetalle },
+                actualizadoEn: new Date(),
+              })
+              .where(eq(productos.id, prod.id));
+          });
+          cambiosProducto = true;
+        }
+      }
+
+      completados += 1;
+      if (cambiosProducto && (completados % 10 === 0 || completados === todosProductos.length)) {
+        console.log(
+          `  Progreso: ${completados}/${todosProductos.length} productos (galería: ${galeriaSubidas}, detalle: ${detalleSubidas}, omitidos >9.8MB: ${omitidasPorTamano})`
+        );
+      }
+    } catch (err) {
+      errores += 1;
+      console.error(`  [ERROR] ${prod.nombre}:`, err instanceof Error ? err.message : err);
     }
-  }
+  });
 
   console.log(
-    `\nMigración completada → Galería subida: ${galeriaSubidas} | Detalle subido: ${detalleSubidas} | Ya en nube: ${yaEnNube} | Omitidos (>9.8MB): ${omitidasPorTamano}.`
+    `\nMigración completada → Galería subida: ${galeriaSubidas} | Detalle subido: ${detalleSubidas} | Ya en nube: ${yaEnNube} | Omitidos (>9.8MB): ${omitidasPorTamano} | Errores: ${errores}.`
   );
+  if (errores > 0) {
+    process.exitCode = 1;
+  }
 }
 
 main()

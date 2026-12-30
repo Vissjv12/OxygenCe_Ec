@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { obtenerDb } from "@/core/db";
 import { productos } from "@/core/db/schema";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");

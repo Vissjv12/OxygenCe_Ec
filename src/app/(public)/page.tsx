@@ -11,7 +11,7 @@ import { ProductGalleryGrid } from "@/modules/storefront/presentation/ProductGal
 import { ScrollFadeIn } from "@/modules/storefront/presentation/ScrollFadeIn";
 import { SectionViewTracker } from "@/modules/storefront/presentation/SectionViewTracker";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 interface SlideConfigJson {
   id?: string;
