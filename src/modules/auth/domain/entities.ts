@@ -12,7 +12,24 @@ export interface SesionAdminActiva {
   usuarioId: string;
   correo: string;
   nombre: string;
+  ultimaActividadEn: Date;
   expiraEn: Date;
+}
+
+export interface SesionActivaResumen {
+  id: string;
+  direccionIp: string | null;
+  agenteUsuario: string | null;
+  creadoEn: Date;
+  ultimaActividadEn: Date;
+  expiraEn: Date;
+}
+
+export interface EventoSeguridadResumen {
+  id: string;
+  accion: string;
+  direccionIp: string | null;
+  creadoEn: Date;
 }
 
 export interface ResultadoLogin {

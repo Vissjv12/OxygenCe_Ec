@@ -1,8 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import {
   cambiarContrasenaAdmin,
+  cerrarOtrasSesionesAdmin,
   cerrarSesionAdmin,
   iniciarSesionAdmin,
 } from "../application/session-service";
@@ -51,4 +53,11 @@ export async function accionCambiarContrasena(
   }
 
   return cambiarContrasenaAdmin({ contrasenaActual, contrasenaNueva });
+}
+
+
+export async function accionCerrarOtrasSesiones(): Promise<EstadoAccionAuth> {
+  const res = await cerrarOtrasSesionesAdmin();
+  revalidatePath("/admin/seguridad");
+  return res;
 }

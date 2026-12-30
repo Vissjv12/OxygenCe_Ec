@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { almacenamientoCloudinary } from "@/core/media/cloudinary-storage";
+import { esOrigenPermitido } from "@/core/security/origin-check";
 import { requerirSesionAdminApi } from "@/modules/auth/application/session-service";
 
 const esquemaSolicitudFirma = z.object({
@@ -9,9 +10,13 @@ const esquemaSolicitudFirma = z.object({
 
 /**
  * Genera una firma criptográfica temporal de Cloudinary solo para el administrador autenticado.
- * Defensa en profundidad (MITRE T1505.003 / T1565.001).
+ * Defensa en profundidad (MITRE T1505.003 / T1565.001 / CWE-352).
  */
 export async function POST(request: Request) {
+  if (!esOrigenPermitido(request)) {
+    return NextResponse.json({ error: "Origen de solicitud no permitido." }, { status: 403 });
+  }
+
   try {
     await requerirSesionAdminApi();
   } catch {

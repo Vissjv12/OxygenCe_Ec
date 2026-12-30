@@ -234,6 +234,14 @@ export function SkinQuizExperience({ whatsapp }: SkinQuizExperienceProps) {
                 Continuar
               </button>
             </div>
+            <p className="text-xs text-oxy-body/80">
+              Privacidad (LOPDP Ecuador): tus respuestas solo se usan en este momento para
+              recomendarte productos y no guardamos tus datos personales.{" "}
+              <Link href="/privacidad" className="text-oxy-blue underline hover:opacity-80">
+                Ver política de privacidad
+              </Link>
+              .
+            </p>
           </form>
         )}
 

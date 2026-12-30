@@ -17,19 +17,21 @@ function obtenerOrigenesDevLocales(): string[] {
   return Array.from(origenes);
 }
 
-const cspDirectives = [
+const cspPublicDirectives = [
   "default-src 'self'",
   "img-src 'self' https://res.cloudinary.com data: blob:",
   "font-src 'self' https://fonts.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   `connect-src 'self' https://api.cloudinary.com${isDev ? " ws: wss:" : ""}`,
+  "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+  ...(!isDev ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
-const securityHeaders = [
+const securityHeadersPublic = [
   ...(!isDev
     ? [
         {
@@ -56,7 +58,7 @@ const securityHeaders = [
   },
   {
     key: "Content-Security-Policy",
-    value: cspDirectives,
+    value: cspPublicDirectives,
   },
 ];
 
@@ -74,8 +76,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/(.*)",
-        headers: securityHeaders,
+        // Las rutas /admin/* reciben CSP estricta con nonce dinámico desde src/proxy.ts
+        source: "/((?!admin).*)",
+        headers: securityHeadersPublic,
       },
     ];
   },

@@ -1,7 +1,12 @@
-import { and, eq, gt, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, lt, ne } from "drizzle-orm";
 import { obtenerDb, type TransaccionBD } from "@/core/db";
-import { sesionesAdmin, usuariosAdmin } from "@/core/db/schema";
-import type { SesionAdminActiva, UsuarioAdmin } from "../domain/entities";
+import { registrosAuditoria, sesionesAdmin, usuariosAdmin } from "@/core/db/schema";
+import type {
+  EventoSeguridadResumen,
+  SesionActivaResumen,
+  SesionAdminActiva,
+  UsuarioAdmin,
+} from "../domain/entities";
 import type { IRepositorioAuth, NuevaSesionDatos } from "../domain/repositories";
 
 export class RepositorioAuthDrizzle implements IRepositorioAuth {
@@ -80,6 +85,7 @@ export class RepositorioAuthDrizzle implements IRepositorioAuth {
         tokenHash: datos.tokenHash,
         direccionIp: datos.direccionIp,
         agenteUsuario: datos.agenteUsuario,
+        ultimaActividadEn: new Date(),
         expiraEn: datos.expiraEn,
       })
       .returning({ id: sesionesAdmin.id });
@@ -99,6 +105,7 @@ export class RepositorioAuthDrizzle implements IRepositorioAuth {
         usuarioId: usuariosAdmin.id,
         correo: usuariosAdmin.correo,
         nombre: usuariosAdmin.nombre,
+        ultimaActividadEn: sesionesAdmin.ultimaActividadEn,
         expiraEn: sesionesAdmin.expiraEn,
       })
       .from(sesionesAdmin)
@@ -107,6 +114,19 @@ export class RepositorioAuthDrizzle implements IRepositorioAuth {
       .limit(1);
 
     return fila ?? null;
+  }
+
+  async tocarActividadSesion(sesionId: string): Promise<void> {
+    const db = obtenerDb();
+    await db
+      .update(sesionesAdmin)
+      .set({ ultimaActividadEn: new Date() })
+      .where(eq(sesionesAdmin.id, sesionId));
+  }
+
+  async eliminarSesionPorId(sesionId: string, tx?: TransaccionBD): Promise<void> {
+    const db = tx ?? obtenerDb();
+    await db.delete(sesionesAdmin).where(eq(sesionesAdmin.id, sesionId));
   }
 
   async eliminarSesionPorTokenHash(tokenHash: string, tx?: TransaccionBD): Promise<void> {
@@ -118,11 +138,50 @@ export class RepositorioAuthDrizzle implements IRepositorioAuth {
     usuarioId: string,
     exceptoSesionId: string,
     tx?: TransaccionBD
-  ): Promise<void> {
+  ): Promise<number> {
     const db = tx ?? obtenerDb();
-    await db
+    const borradas = await db
       .delete(sesionesAdmin)
-      .where(and(eq(sesionesAdmin.usuarioId, usuarioId), ne(sesionesAdmin.id, exceptoSesionId)));
+      .where(and(eq(sesionesAdmin.usuarioId, usuarioId), ne(sesionesAdmin.id, exceptoSesionId)))
+      .returning({ id: sesionesAdmin.id });
+    return borradas.length;
+  }
+
+  async listarSesionesActivasUsuario(usuarioId: string): Promise<SesionActivaResumen[]> {
+    const db = obtenerDb();
+    const ahora = new Date();
+    return db
+      .select({
+        id: sesionesAdmin.id,
+        direccionIp: sesionesAdmin.direccionIp,
+        agenteUsuario: sesionesAdmin.agenteUsuario,
+        creadoEn: sesionesAdmin.creadoEn,
+        ultimaActividadEn: sesionesAdmin.ultimaActividadEn,
+        expiraEn: sesionesAdmin.expiraEn,
+      })
+      .from(sesionesAdmin)
+      .where(and(eq(sesionesAdmin.usuarioId, usuarioId), gt(sesionesAdmin.expiraEn, ahora)))
+      .orderBy(desc(sesionesAdmin.ultimaActividadEn));
+  }
+
+  async listarEventosSeguridadRecientes(
+    usuarioId: string,
+    limite = 8
+  ): Promise<EventoSeguridadResumen[]> {
+    const db = obtenerDb();
+    return db
+      .select({
+        id: registrosAuditoria.id,
+        accion: registrosAuditoria.accion,
+        direccionIp: registrosAuditoria.direccionIp,
+        creadoEn: registrosAuditoria.creadoEn,
+      })
+      .from(registrosAuditoria)
+      .where(
+        and(eq(registrosAuditoria.usuarioId, usuarioId), eq(registrosAuditoria.tipoEntidad, "auth"))
+      )
+      .orderBy(desc(registrosAuditoria.creadoEn))
+      .limit(limite);
   }
 
   async limpiarSesionesExpiradas(tx?: TransaccionBD): Promise<void> {

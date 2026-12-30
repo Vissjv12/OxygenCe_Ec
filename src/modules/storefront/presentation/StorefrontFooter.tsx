@@ -106,6 +106,11 @@ export function StorefrontFooter({ config, whatsappGeneralHref }: StorefrontFoot
                   Tratamientos — Oxygen Ecuador
                 </Link>
               </li>
+              <li>
+                <Link href="/privacidad" className="transition hover:text-oxy-blue">
+                  Política de Privacidad (LOPDP)
+                </Link>
+              </li>
             </ul>
           </div>
 

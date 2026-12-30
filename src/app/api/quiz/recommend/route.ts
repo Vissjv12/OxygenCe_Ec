@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { obtenerContextoPeticion } from "@/core/security/client-ip";
+import { esOrigenPermitido } from "@/core/security/origin-check";
 import { LimitadorPeticiones } from "@/core/security/rate-limiter";
 import { recomendarProductosDesdeQuiz } from "@/modules/quiz/application/recommend-service";
 
@@ -23,6 +24,10 @@ const esquemaRespuestasQuiz = z.object({
 });
 
 export async function POST(request: Request) {
+  if (!esOrigenPermitido(request)) {
+    return NextResponse.json({ error: "Origen de solicitud no permitido." }, { status: 403 });
+  }
+
   const contexto = await obtenerContextoPeticion();
   const limite = limitadorQuiz.verificarYConsumir(`quiz:${contexto.direccionIp}`);
   if (!limite.permitido) {

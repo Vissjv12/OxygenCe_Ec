@@ -1,5 +1,10 @@
 import type { TransaccionBD } from "@/core/db";
-import type { SesionAdminActiva, UsuarioAdmin } from "./entities";
+import type {
+  EventoSeguridadResumen,
+  SesionActivaResumen,
+  SesionAdminActiva,
+  UsuarioAdmin,
+} from "./entities";
 
 export interface NuevaSesionDatos {
   usuarioId: string;
@@ -25,11 +30,18 @@ export interface IRepositorioAuth {
   actualizarContrasena(usuarioId: string, nuevoHash: string, tx?: TransaccionBD): Promise<void>;
   crearSesion(datos: NuevaSesionDatos, tx?: TransaccionBD): Promise<string>;
   buscarSesionActivaPorTokenHash(tokenHash: string): Promise<SesionAdminActiva | null>;
+  tocarActividadSesion(sesionId: string): Promise<void>;
+  eliminarSesionPorId(sesionId: string, tx?: TransaccionBD): Promise<void>;
   eliminarSesionPorTokenHash(tokenHash: string, tx?: TransaccionBD): Promise<void>;
   eliminarOtrasSesionesUsuario(
     usuarioId: string,
     exceptoSesionId: string,
     tx?: TransaccionBD
-  ): Promise<void>;
+  ): Promise<number>;
+  listarSesionesActivasUsuario(usuarioId: string): Promise<SesionActivaResumen[]>;
+  listarEventosSeguridadRecientes(
+    usuarioId: string,
+    limite?: number
+  ): Promise<EventoSeguridadResumen[]>;
   limpiarSesionesExpiradas(tx?: TransaccionBD): Promise<void>;
 }

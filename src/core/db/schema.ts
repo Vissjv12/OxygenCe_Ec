@@ -47,6 +47,9 @@ export const sesionesAdmin = pgTable(
     tokenHash: varchar("token_hash", { length: 128 }).notNull().unique(),
     direccionIp: varchar("direccion_ip", { length: 64 }),
     agenteUsuario: text("agente_usuario"),
+    ultimaActividadEn: timestamp("ultima_actividad_en", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
     expiraEn: timestamp("expira_en", { withTimezone: true }).notNull(),
     creadoEn: timestamp("creado_en", { withTimezone: true }).defaultNow().notNull(),
   },

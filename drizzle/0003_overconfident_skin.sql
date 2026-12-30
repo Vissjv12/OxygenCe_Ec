@@ -1,0 +1,1 @@
+ALTER TABLE "sesiones_admin" ADD COLUMN "ultima_actividad_en" timestamp with time zone DEFAULT now() NOT NULL;
