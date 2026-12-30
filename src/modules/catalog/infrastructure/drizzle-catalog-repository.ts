@@ -46,6 +46,7 @@ export class RepositorioCatalogoDrizzle
           id: necesidadesPiel.id,
           slug: necesidadesPiel.slug,
           nombre: necesidadesPiel.nombre,
+          imagenUrl: necesidadesPiel.imagenUrl,
         })
         .from(necesidadesPiel)
         .where(eq(necesidadesPiel.activo, true))
@@ -305,6 +306,7 @@ export class RepositorioCatalogoDrizzle
         categoriaNombre: categorias.nombre,
         lineaId: productos.lineaId,
         lineaNombre: lineasProducto.nombre,
+        metadatosExtra: productos.metadatosExtra,
       })
       .from(productos)
       .innerJoin(categorias, eq(productos.categoriaId, categorias.id))
@@ -335,9 +337,32 @@ export class RepositorioCatalogoDrizzle
         .where(eq(productoNecesidades.productoId, fila.id)),
     ]);
 
+    const imagenesDetalleRaw = (fila.metadatosExtra as Record<string, unknown> | null)?.imagenesDetalle;
+    const imagenesDetalle = Array.isArray(imagenesDetalleRaw)
+      ? imagenesDetalleRaw.filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+      : [];
+
     return {
-      ...fila,
+      id: fila.id,
+      slug: fila.slug,
+      sku: fila.sku,
+      nombre: fila.nombre,
+      resumenCorto: fila.resumenCorto,
+      detalles: fila.detalles,
+      beneficios: fila.beneficios,
+      modoUso: fila.modoUso,
+      ingredientesClave: fila.ingredientesClave,
+      ingredientesCompletos: fila.ingredientesCompletos,
+      precioBaseUsd: fila.precioBaseUsd,
+      precioOfertaUsd: fila.precioOfertaUsd,
+      mostrarPrecio: fila.mostrarPrecio,
       estadoStock: fila.estadoStock as EstadoStockProducto,
+      esDestacado: fila.esDestacado,
+      esOferta: fila.esOferta,
+      activo: fila.activo,
+      categoriaId: fila.categoriaId,
+      categoriaNombre: fila.categoriaNombre,
+      lineaId: fila.lineaId,
       lineaNombre: fila.lineaNombre ?? null,
       imagenes: imgs.map((i) => ({
         id: i.id,
@@ -347,6 +372,7 @@ export class RepositorioCatalogoDrizzle
         ordenVisual: i.ordenVisual,
         esPrincipal: i.esPrincipal,
       })),
+      imagenesDetalle,
       variantes: vars.map((v) => ({
         id: v.id,
         etiqueta: v.etiqueta,

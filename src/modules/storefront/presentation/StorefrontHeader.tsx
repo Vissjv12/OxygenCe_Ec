@@ -123,48 +123,17 @@ export function StorefrontHeader({
               </span>
             </div>
 
-            {/* Logo fiel al estilo OxygenCeuticals */}
+            {/* Logo oficial de OxygenCeuticals */}
             <Link href="/" className="group flex flex-col items-center justify-center text-center">
-              <div className="flex items-center gap-2.5">
-                <svg className="h-9 w-9 shrink-0 text-oxy-blue" viewBox="0 0 40 40" fill="none">
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="17"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeDasharray="2 3"
-                  />
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="12"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeDasharray="1.5 2.5"
-                  />
-                  <circle cx="16" cy="17" r="3" fill="#355f8a" opacity="0.22" />
-                  <circle cx="24" cy="22" r="4" fill="#355f8a" opacity="0.16" />
-                  <text
-                    x="20"
-                    y="24"
-                    textAnchor="middle"
-                    fill="#355f8a"
-                    fontSize="11"
-                    fontWeight="700"
-                  >
-                    O₂
-                  </text>
-                </svg>
-                <div className="text-left leading-tight">
-                  <span className="block font-serif text-xl sm:text-2xl font-semibold tracking-tight text-oxy-blue">
-                    OxygenCeuticals
-                  </span>
-                  <span className="block text-[11px] tracking-widest text-oxy-body">
-                    {config.redesContacto.marcaTagline}
-                  </span>
-                </div>
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/sitio/marca/logo-principal.png"
+                alt="OxygenCeuticals Ecuador"
+                className="h-9 w-auto max-w-[210px] object-contain sm:h-11 sm:max-w-[260px]"
+              />
+              <span className="mt-0.5 block text-[10px] tracking-[0.18em] text-oxy-body uppercase">
+                {config.redesContacto.marcaTagline}
+              </span>
             </Link>
 
             {/* Utilidades derechas: solo Buscador y WhatsApp */}
@@ -333,28 +302,35 @@ export function StorefrontHeader({
                         </ul>
                       </div>
 
-                      <div className="flex flex-col justify-between rounded-xl bg-oxy-ice p-5">
-                        <div className="space-y-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-oxy-blue">
-                            Asesoría en Ecuador
-                          </span>
-                          <h3 className="text-base font-bold text-oxy-title">
-                            ¿Buscas tu rutina ideal?
-                          </h3>
-                          <p className="text-xs leading-relaxed text-oxy-body">
-                            Escríbenos directamente por WhatsApp para recibir orientación según tu tipo
-                            de piel y disponibilidad de productos.
-                          </p>
+                      <div className="flex flex-col justify-between overflow-hidden rounded-xl border border-oxy-border bg-oxy-ice">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/sitio/marca/menu-promo-1.webp"
+                          alt="Rutina dermocosmética OxygenCeuticals"
+                          className="h-32 w-full object-cover"
+                        />
+                        <div className="flex flex-1 flex-col justify-between p-4">
+                          <div className="space-y-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-oxy-blue">
+                              Asesoría en Ecuador
+                            </span>
+                            <h3 className="text-sm font-bold text-oxy-title">
+                              ¿Buscas tu rutina ideal?
+                            </h3>
+                            <p className="text-xs leading-relaxed text-oxy-body">
+                              Orientación directa por WhatsApp según tu piel y disponibilidad.
+                            </p>
+                          </div>
+                          <a
+                            href={whatsappGeneralHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-3 inline-flex items-center justify-center gap-2 rounded-[25px] bg-oxy-blue px-4 py-2 text-xs font-medium text-white transition hover:bg-oxy-blue-dark"
+                          >
+                            <MessageCircle className="h-4 w-4 text-whatsapp" />
+                            <span>Consultar ahora</span>
+                          </a>
                         </div>
-                        <a
-                          href={whatsappGeneralHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-4 inline-flex items-center justify-center gap-2 rounded-[25px] bg-oxy-blue px-5 py-2.5 text-xs font-medium text-white transition hover:bg-oxy-blue-dark"
-                        >
-                          <MessageCircle className="h-4 w-4 text-whatsapp" />
-                          <span>Consultar ahora</span>
-                        </a>
                       </div>
                     </div>
                   </div>

@@ -13,35 +13,102 @@ import { SectionViewTracker } from "@/modules/storefront/presentation/SectionVie
 
 export const revalidate = 60;
 
-const coleccionesPielDefault = [
+interface SlideConfigJson {
+  id?: string;
+  etiqueta?: string;
+  titulo?: string;
+  subtitulo?: string;
+  imagenPc?: string | null;
+  imagenMovil?: string | null;
+  textoBoton?: string;
+  rutaDestino?: string;
+}
+
+interface LogoPartner {
+  nombre: string;
+  url: string;
+}
+
+const coleccionesPielOficiales = [
   {
     slug: "piel-seca",
     nombre: "Piel Seca",
     subtitulo: "Hidratación O₂",
-    gradiente: "from-[#d9eefc] via-white to-[#a9d0ee]",
+    imagenDefault: "/sitio/necesidades/piel-seca.png",
   },
   {
     slug: "lineas-de-expresion",
     nombre: "Piel Madura",
     subtitulo: "Anti-Edad",
-    gradiente: "from-[#e6e8fa] via-white to-[#c0cbe9]",
+    imagenDefault: "/sitio/necesidades/lineas-de-expresion.png",
   },
   {
     slug: "piel-sensible",
     nombre: "Piel Sensible",
     subtitulo: "Calmante",
-    gradiente: "from-[#e0f4ee] via-white to-[#b4dfd2]",
+    imagenDefault: "/sitio/necesidades/piel-sensible.png",
   },
   {
-    slug: "post-procedimiento",
-    nombre: "Post-Procedimiento",
-    subtitulo: "Post Care",
-    gradiente: "from-[#dce8f5] via-white to-[#8fb4d8]",
+    slug: "piel-grasa-imperfecciones",
+    nombre: "Piel Grasa / Acné",
+    subtitulo: "Purificante",
+    imagenDefault: "/sitio/necesidades/piel-grasa-imperfecciones.png",
+  },
+];
+
+const slidesHeroDefault: SlideHero[] = [
+  {
+    id: "hero-blue-aura",
+    etiqueta: "Línea Blue Aura · Oxígeno Puro",
+    titulo: "Hidrata y revitaliza tu piel con oxígeno puro",
+    subtitulo:
+      "Fórmulas dermocosméticas coreanas de OxygenCeuticals disponibles en Ecuador con asesoría personalizada.",
+    imagenUrl: "/sitio/hero/slide-01-pc.jpg",
+    imagenMovilUrl: "/sitio/hero/slide-01-mo.jpg",
+    textoBoton: "Explorar Blue Aura",
+    href: "/productos?linea=blue-aura",
+    externo: false,
+  },
+  {
+    id: "hero-bio-matrix",
+    etiqueta: "Cuidado Intensivo Antiedad",
+    titulo: "Bio Matrix LYO Velvet Kit",
+    subtitulo:
+      "Colágeno liofilizado y nutrición profunda para firmeza, elasticidad y recuperación cutánea.",
+    imagenUrl: "/sitio/hero/slide-02-pc.jpg",
+    imagenMovilUrl: "/sitio/hero/slide-02-mo.jpg",
+    textoBoton: "Ver Producto",
+    href: "/productos/bio-matrix-lyo-velvet-kit",
+    externo: false,
+  },
+  {
+    id: "hero-ceuti-shot",
+    etiqueta: "Renovación Celular en 4 Semanas",
+    titulo: "i Fill Ceuti-Shot",
+    subtitulo:
+      "Microestructuras disolubles con ácido hialurónico, NAD+ y exosomas de alta precisión clínica.",
+    imagenUrl: "/sitio/hero/slide-03-pc.jpg",
+    imagenMovilUrl: "/sitio/hero/slide-03-mo.jpg",
+    textoBoton: "Descubrir Línea",
+    href: "/productos?linea=i-fill-ceuti-shot",
+    externo: false,
+  },
+  {
+    id: "hero-brightening",
+    etiqueta: "Luminosidad y Cuidado Post-Procedimiento",
+    titulo: "Breathe Life Into Your Skin",
+    subtitulo:
+      "Encuentra tu rutina ideal con nuestro catálogo oficial y consulta directa por WhatsApp en Ecuador.",
+    imagenUrl: "/sitio/hero/slide-04-pc.jpg",
+    imagenMovilUrl: "/sitio/hero/slide-04-mo.jpg",
+    textoBoton: "Ver Más Vendidos",
+    href: "/productos?destacados=1",
+    externo: false,
   },
 ];
 
 export default async function StorefrontHomePage() {
-  const [{ config, secciones }, productosPortada] = await Promise.all([
+  const [{ config, secciones, taxonomias }, productosPortada] = await Promise.all([
     obtenerDatosBaseStorefront(),
     obtenerProductosPortada(),
   ]);
@@ -65,51 +132,57 @@ export default async function StorefrontHomePage() {
     };
   });
 
+  const imagenPorNecesidad = new Map(
+    taxonomias.necesidades.map((n) => [n.slug, n.imagenUrl ?? null])
+  );
+
   return (
     <div>
       <SectionViewTracker seccion="Portada (Inicio)" />
       {seccionesConFondo.map(({ sec, fondoAlterno }) => {
         if (sec.clave === "hero") {
           const elementosActivos = sec.elementos.filter((e) => e.activo);
-          const slides: SlideHero[] =
-            elementosActivos.length > 0
-              ? elementosActivos.map((el) => {
-                  const enlace = resolverEnlaceElemento(el, config.whatsapp.numero);
-                  return {
-                    id: el.id,
-                    etiqueta: el.subtitulo || "OxygenCeuticals Ecuador",
-                    titulo: el.titulo,
-                    subtitulo:
-                      el.descripcion ||
-                      "Dermocosmética profesional coreana con oxígeno puro disponible en Ecuador.",
-                    imagenUrl: el.imagenesJson[0]?.url,
-                    textoBoton: el.textoBoton || "Explorar Catálogo",
-                    href: enlace.href,
-                    externo: enlace.externo,
-                  };
-                })
-              : [
-                  {
-                    id: "default-1",
-                    etiqueta: "Dermocosmética Coreana con Oxígeno",
-                    titulo: "Hidrata y revitaliza tu piel con oxígeno puro",
-                    subtitulo:
-                      "Accede en Ecuador a las fórmulas profesionales de OxygenCeuticals para cuidado diario y recuperación post-procedimiento.",
-                    textoBoton: "Explorar Catálogo",
-                    href: "/productos",
-                    externo: false,
-                  },
-                  {
-                    id: "default-2",
-                    etiqueta: "Línea Post-Procedimiento · Post Care",
-                    titulo: "Recuperación clínica y calma inmediata",
-                    subtitulo:
-                      "Sérums, fluidos y mascarillas diseñados para fortalecer la barrera cutánea sensible.",
-                    textoBoton: "Ver Post Care",
-                    href: "/productos?necesidad=post-procedimiento",
-                    externo: false,
-                  },
-                ];
+          const slidesConfig = Array.isArray(
+            (sec.configuracionJson as { slides?: SlideConfigJson[] } | null)?.slides
+          )
+            ? ((sec.configuracionJson as { slides: SlideConfigJson[] }).slides ?? [])
+            : [];
+
+          let slides: SlideHero[];
+          if (elementosActivos.length > 0) {
+            slides = elementosActivos.map((el) => {
+              const enlace = resolverEnlaceElemento(el, config.whatsapp.numero);
+              return {
+                id: el.id,
+                etiqueta: el.subtitulo || "OxygenCeuticals Ecuador",
+                titulo: el.titulo,
+                subtitulo:
+                  el.descripcion ||
+                  "Dermocosmética profesional coreana con oxígeno puro disponible en Ecuador.",
+                imagenUrl: el.imagenesJson[0]?.url,
+                imagenMovilUrl: el.imagenesJson[1]?.url,
+                textoBoton: el.textoBoton || "Explorar Catálogo",
+                href: enlace.href,
+                externo: enlace.externo,
+              };
+            });
+          } else if (slidesConfig.length > 0) {
+            slides = slidesConfig.map((s, idx) => ({
+              id: s.id || `slide-cfg-${idx}`,
+              etiqueta: s.etiqueta || "OxygenCeuticals Ecuador",
+              titulo: s.titulo || "Dermocosmética Coreana con Oxígeno Puro",
+              subtitulo:
+                s.subtitulo ||
+                "Fórmulas clínicas originales de OxygenCeuticals con asesoría directa en Ecuador.",
+              imagenUrl: s.imagenPc ?? undefined,
+              imagenMovilUrl: s.imagenMovil ?? undefined,
+              textoBoton: s.textoBoton || "Explorar Catálogo",
+              href: s.rutaDestino || "/productos",
+              externo: false,
+            }));
+          } else {
+            slides = slidesHeroDefault;
+          }
 
           return (
             <HeroCarousel
@@ -134,17 +207,17 @@ export default async function StorefrontHomePage() {
                     )}
                   </div>
                   <Link
-                    href="/productos"
+                    href="/productos?destacados=1"
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-oxy-blue transition hover:opacity-75"
                   >
-                    <span>Ver todos los productos</span>
+                    <span>Ver todos los más vendidos</span>
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>
 
                 {productosPortada.length > 0 ? (
                   <ProductGalleryGrid
-                    productos={productosPortada.slice(0, 4)}
+                    productos={productosPortada.slice(0, 8)}
                     whatsapp={config.whatsapp}
                     columnas={4}
                   />
@@ -170,24 +243,29 @@ export default async function StorefrontHomePage() {
                 )}
 
                 <div className="mt-12 grid grid-cols-2 gap-8 md:grid-cols-4">
-                  {coleccionesPielDefault.map((col) => (
-                    <Link
-                      key={col.slug}
-                      href={`/productos?necesidad=${col.slug}`}
-                      className="group flex flex-col items-center"
-                    >
-                      <div
-                        className={`flex h-36 w-36 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br ${col.gradiente} shadow-xs transition duration-300 group-hover:scale-105 sm:h-44 sm:w-44`}
+                  {coleccionesPielOficiales.map((col) => {
+                    const urlFoto = imagenPorNecesidad.get(col.slug) || col.imagenDefault;
+                    return (
+                      <Link
+                        key={col.slug}
+                        href={`/productos?necesidad=${col.slug}`}
+                        className="group flex flex-col items-center"
                       >
-                        <span className="text-xs font-bold uppercase tracking-widest text-oxy-blue">
-                          {col.subtitulo}
+                        <div className="relative h-36 w-36 overflow-hidden rounded-full border-4 border-white bg-oxy-surface shadow-sm transition duration-300 group-hover:scale-105 group-hover:shadow-md sm:h-44 sm:w-44">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={urlFoto}
+                            alt={col.nombre}
+                            className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
+                          />
+                        </div>
+                        <span className="mt-4 text-sm font-semibold text-oxy-title transition group-hover:text-oxy-blue">
+                          {col.nombre}
                         </span>
-                      </div>
-                      <span className="mt-4 text-sm font-medium text-oxy-title transition group-hover:text-oxy-blue">
-                        {col.nombre}
-                      </span>
-                    </Link>
-                  ))}
+                        <span className="text-xs text-oxy-body">{col.subtitulo}</span>
+                      </Link>
+                    );
+                  })}
                 </div>
               </ScrollFadeIn>
             </section>
@@ -198,68 +276,190 @@ export default async function StorefrontHomePage() {
           return (
             <section key={sec.id} className={`${fondoAlterno} px-4 py-16 sm:px-6`}>
               <ScrollFadeIn className="mx-auto max-w-7xl space-y-5">
+                {/* Fila 1: 4 bloques fotográficos fieles al Bento del sitio original */}
                 <div className="grid gap-5 md:grid-cols-3">
-                  <div className="flex min-h-[260px] flex-col justify-end bg-gradient-to-br from-[#355f8a] to-[#5483b0] p-8 text-white md:col-span-1">
-                    <span className="text-xs uppercase tracking-widest opacity-85">
-                      Basado en Oxígeno
-                    </span>
-                    <h3 className="mt-1 text-2xl font-bold">SKINCARE</h3>
-                    <Link
-                      href="/productos"
-                      className="mt-5 self-start rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition hover:bg-white hover:text-oxy-blue"
-                    >
-                      Explorar Catálogo
-                    </Link>
-                  </div>
+                  <Link
+                    href="/productos"
+                    className="group relative flex min-h-[280px] flex-col justify-end overflow-hidden bg-[#1e3a57] p-8 text-white md:col-span-1"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/sitio/historia/home-banner-01.png"
+                      alt="Skincare OxygenCeuticals"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12263a]/85 via-[#12263a]/30 to-transparent" />
+                    <div className="relative space-y-2">
+                      <span className="text-xs uppercase tracking-widest text-sky-200">
+                        Basado en Oxígeno
+                      </span>
+                      <h3 className="text-2xl font-bold">SKINCARE</h3>
+                      <span className="mt-3 inline-block rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition group-hover:bg-white group-hover:text-oxy-blue">
+                        Explorar Catálogo
+                      </span>
+                    </div>
+                  </Link>
 
-                  <div className="flex min-h-[260px] flex-col justify-end bg-gradient-to-r from-[#23415f] via-[#355f8a] to-[#4e7ba8] p-8 text-white md:col-span-2">
-                    <span className="text-xs uppercase tracking-widest opacity-85">
-                      Cuidado Especializado
-                    </span>
-                    <h3 className="mt-1 text-2xl font-bold">POST CARE &amp; CEUTISOME</h3>
-                    <p className="mt-2 max-w-lg text-sm opacity-90">
-                      Fórmulas desarrolladas para calmar, hidratar y acelerar la recuperación de la
-                      barrera cutánea.
-                    </p>
-                    <Link
-                      href="/productos?necesidad=post-procedimiento"
-                      className="mt-5 self-start rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition hover:bg-white hover:text-oxy-blue"
-                    >
-                      Ver Línea Post Care
-                    </Link>
-                  </div>
+                  <Link
+                    href="/productos?necesidad=post-procedimiento"
+                    className="group relative flex min-h-[280px] flex-col justify-end overflow-hidden bg-[#1e3a57] p-8 text-white md:col-span-2"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/sitio/historia/home-banner-02.png"
+                      alt="Post Care y Ceutisome"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12263a]/85 via-[#12263a]/35 to-transparent" />
+                    <div className="relative space-y-2">
+                      <span className="text-xs uppercase tracking-widest text-sky-200">
+                        Cuidado Especializado
+                      </span>
+                      <h3 className="text-2xl font-bold">POST CARE &amp; CEUTISOME</h3>
+                      <p className="max-w-lg text-sm text-white/90">
+                        Fórmulas desarrolladas para calmar, hidratar y acelerar la recuperación de
+                        la barrera cutánea tras procedimientos.
+                      </p>
+                      <span className="mt-3 inline-block rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition group-hover:bg-white group-hover:text-oxy-blue">
+                        Ver Línea Post Care
+                      </span>
+                    </div>
+                  </Link>
                 </div>
 
+                {/* Fila 2 */}
                 <div className="grid gap-5 md:grid-cols-3">
-                  <div className="flex min-h-[240px] flex-col justify-end bg-gradient-to-r from-[#3f6d99] to-[#6897c2] p-8 text-white md:col-span-2">
-                    <span className="text-xs uppercase tracking-widest opacity-85">
-                      Hidratación Inteligente
-                    </span>
-                    <h3 className="mt-1 text-2xl font-bold">SKIN BARRIER &amp; BLUE AURA</h3>
-                    <Link
-                      href="/productos?linea=skin-barrier"
-                      className="mt-5 self-start rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition hover:bg-white hover:text-oxy-blue"
-                    >
-                      Descubrir Líneas
-                    </Link>
-                  </div>
+                  <Link
+                    href="/productos?linea=professional-line"
+                    className="group relative flex min-h-[260px] flex-col justify-end overflow-hidden bg-[#1e3a57] p-8 text-white md:col-span-2"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/sitio/historia/home-banner-03.png"
+                      alt="Sistema Estético y Línea Profesional"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12263a]/85 via-[#12263a]/30 to-transparent" />
+                    <div className="relative space-y-2">
+                      <span className="text-xs uppercase tracking-widest text-sky-200">
+                        Tecnología Dermatológica Coreana
+                      </span>
+                      <h3 className="text-2xl font-bold">LÍNEA PROFESIONAL &amp; SKIN BARRIER</h3>
+                      <span className="mt-3 inline-block rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition group-hover:bg-white group-hover:text-oxy-blue">
+                        Descubrir Líneas
+                      </span>
+                    </div>
+                  </Link>
 
-                  <div className="flex min-h-[240px] flex-col justify-end bg-gradient-to-br from-[#2d5278] to-[#355f8a] p-8 text-white md:col-span-1">
-                    <span className="text-xs uppercase tracking-widest opacity-85">
-                      Atención Personalizada
-                    </span>
-                    <h3 className="mt-1 text-2xl font-bold">ECUADOR</h3>
-                    <a
-                      href={whatsappGeneralHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-5 inline-flex items-center gap-2 self-start rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition hover:bg-white hover:text-oxy-blue"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5 text-whatsapp" />
-                      <span>Escribir ahora</span>
-                    </a>
-                  </div>
+                  <a
+                    href={whatsappGeneralHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group relative flex min-h-[260px] flex-col justify-end overflow-hidden bg-[#1e3a57] p-8 text-white md:col-span-1"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/sitio/historia/home-banner-04.png"
+                      alt="Atención personalizada en Ecuador"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12263a]/85 via-[#12263a]/35 to-transparent" />
+                    <div className="relative space-y-2">
+                      <span className="text-xs uppercase tracking-widest text-sky-200">
+                        Atención Personalizada
+                      </span>
+                      <h3 className="text-2xl font-bold">ECUADOR</h3>
+                      <span className="mt-3 inline-flex items-center gap-2 rounded-[25px] border border-white px-6 py-2 text-xs font-medium text-white transition group-hover:bg-white group-hover:text-oxy-blue">
+                        <MessageCircle className="h-3.5 w-3.5 text-whatsapp" />
+                        <span>Escribir ahora</span>
+                      </span>
+                    </div>
+                  </a>
                 </div>
+
+                {/* Banners editoriales oficiales 05 y 06 del Home original */}
+                <div className="grid gap-5 pt-2 md:grid-cols-2">
+                  <Link
+                    href="/productos?categoria=herramientas-y-accesorios"
+                    className="group relative flex min-h-[240px] items-end overflow-hidden bg-[#1e3a57] p-8 text-white"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/sitio/historia/home-banner-05.png"
+                      alt="Terapia de Oxígeno — Oxygen Mist Therapy"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12263a]/85 via-[#12263a]/30 to-transparent" />
+                    <div className="relative space-y-1.5">
+                      <span className="text-xs uppercase tracking-widest text-sky-200">
+                        Oxygen Mist Therapy
+                      </span>
+                      <h3 className="font-serif text-2xl font-semibold">
+                        Terapia de Oxígeno Puro
+                      </h3>
+                      <p className="text-xs text-white/90 sm:text-sm">
+                        Sistemas y concentrados diseñados para maximizar la absorción cutánea.
+                      </p>
+                    </div>
+                  </Link>
+
+                  <Link
+                    href="/productos?q=Toner"
+                    className="group relative flex min-h-[240px] items-end overflow-hidden bg-[#1e3a57] p-8 text-white"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/sitio/historia/video-bg.jpg"
+                      alt="Tríada de Tónicos Calmantes OxygenCeuticals"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12263a]/85 via-[#12263a]/30 to-transparent" />
+                    <div className="relative space-y-1.5">
+                      <span className="text-xs uppercase tracking-widest text-sky-200">
+                        Cuidado Diario Equilibrante
+                      </span>
+                      <h3 className="font-serif text-2xl font-semibold">
+                        Tríada de Tónicos Calmantes
+                      </h3>
+                      <p className="text-xs text-white/90 sm:text-sm">
+                        Equilibra el pH y prepara tu piel con Nutrient Toner y Skin Balancing Toner.
+                      </p>
+                    </div>
+                  </Link>
+                </div>
+
+                {/* Banner panorámico Medical Aesthetic Solutions (06 PC + 06 Móvil) */}
+                <Link
+                  href="/nosotros"
+                  className="group relative block overflow-hidden bg-[#1e3a57]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/sitio/historia/home-banner-06.png"
+                    alt="Soluciones Dermocosméticas de Grado Clínico"
+                    className="hidden h-64 w-full object-cover transition duration-500 group-hover:scale-102 md:block lg:h-72"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/sitio/historia/home-banner-06-mo.png"
+                    alt="Soluciones Dermocosméticas de Grado Clínico"
+                    className="block h-64 w-full object-cover md:hidden"
+                  />
+                  <div className="absolute inset-0 flex items-center bg-gradient-to-r from-[#12263a]/80 via-[#12263a]/40 to-transparent px-8 sm:px-12">
+                    <div className="max-w-lg space-y-2.5 text-white">
+                      <span className="text-xs uppercase tracking-[0.2em] text-sky-200">
+                        Medical Aesthetic Solutions
+                      </span>
+                      <h3 className="font-serif text-2xl font-semibold sm:text-3xl">
+                        Respaldo Dermatológico Coreano con Certificación ISO 22716
+                      </h3>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white underline-offset-4 group-hover:underline">
+                        <span>Ver Historia y Certificaciones</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </div>
+                </Link>
               </ScrollFadeIn>
             </section>
           );
@@ -289,7 +489,8 @@ export default async function StorefrontHomePage() {
                 <div className="space-y-8">
                   {elementos.map((el, idx) => {
                     const enlace = resolverEnlaceElemento(el, config.whatsapp.numero);
-                    const fotoPrincipal = el.imagenesJson[0]?.url;
+                    const fotoPrincipal =
+                      el.imagenesJson[0]?.url || "/sitio/clinicas/flagship-principal.png";
                     const invertir = idx % 2 === 1;
 
                     return (
@@ -302,23 +503,12 @@ export default async function StorefrontHomePage() {
                             invertir ? "md:order-2" : ""
                           }`}
                         >
-                          {fotoPrincipal ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={fotoPrincipal}
-                              alt={el.titulo}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#e7f3fc] to-[#f7fbff] p-8 text-center">
-                              <span className="text-sm font-bold tracking-widest text-oxy-blue">
-                                OXYGEN THERAPY · ECUADOR
-                              </span>
-                              <span className="mt-2 text-xs text-oxy-body">
-                                Protocolo profesional de oxigenoterapia
-                              </span>
-                            </div>
-                          )}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={fotoPrincipal}
+                            alt={el.titulo}
+                            className="h-full w-full object-cover"
+                          />
                         </div>
 
                         <div className="space-y-4 p-8 sm:p-12">
@@ -397,47 +587,92 @@ export default async function StorefrontHomePage() {
         }
 
         if (sec.clave === "nosotros") {
+          const cfgNosotros = (sec.configuracionJson ?? {}) as {
+            logosPartners?: LogoPartner[];
+          };
+          const logosPartners =
+            Array.isArray(cfgNosotros.logosPartners) && cfgNosotros.logosPartners.length > 0
+              ? cfgNosotros.logosPartners
+              : [
+                  { nombre: "Clínica Aliada 01", url: "/sitio/clinicas/logos/partner-01.png" },
+                  { nombre: "Clínica Aliada 02", url: "/sitio/clinicas/logos/partner-02.jpg" },
+                  { nombre: "Clínica Aliada 03", url: "/sitio/clinicas/logos/partner-03.png" },
+                  { nombre: "Clínica Aliada 04", url: "/sitio/clinicas/logos/partner-04.jpg" },
+                  { nombre: "000 Clinic", url: "/sitio/clinicas/logos/partner-09.png" },
+                  { nombre: "Bailor Clinic", url: "/sitio/clinicas/logos/partner-10.png" },
+                  { nombre: "Bello Clinic", url: "/sitio/clinicas/logos/partner-11.png" },
+                  { nombre: "DA Clinic", url: "/sitio/clinicas/logos/partner-12.png" },
+                  { nombre: "Lacell Clinic", url: "/sitio/clinicas/logos/partner-13.png" },
+                  { nombre: "Daybeau Clinic", url: "/sitio/clinicas/logos/partner-15.jpg" },
+                ];
+
           return (
-            <section
-              id="nosotros"
-              key={sec.id}
-              className="relative overflow-hidden bg-[#23415f] px-4 py-20 text-white sm:px-6"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/sitio/historia/brandstory-hero.jpg"
-                alt="OxygenCeuticals — Historia de la Marca"
-                className="absolute inset-0 h-full w-full object-cover opacity-25"
-              />
-              <ScrollFadeIn className="relative mx-auto max-w-4xl text-center space-y-5">
-                <span className="inline-block rounded-full border border-white/25 bg-white/10 px-4 py-1 text-xs font-semibold uppercase tracking-[0.2em]">
-                  Origen Corea del Sur · Dermocosmética con Oxígeno Puro
-                </span>
-                <h2 className="font-serif text-3xl font-semibold sm:text-4xl">{sec.titulo}</h2>
-                <p className="mx-auto max-w-2xl text-base leading-relaxed text-white/90">
-                  {sec.subtitulo ||
-                    "OxygenCeuticals combina ciencia dermatológica coreana, oxígeno puro y certificaciones ISO 22716 para restaurar la vitalidad y barrera de tu piel. Conoce el origen real de la marca y accede a sus fórmulas en Ecuador."}
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
-                  <Link
-                    href="/nosotros"
-                    className="inline-flex items-center gap-2 rounded-[25px] bg-white px-7 py-2.5 text-sm font-semibold text-oxy-blue transition hover:bg-oxy-ice"
-                  >
-                    <span>Conocer la Historia de la Marca</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <a
-                    href={whatsappGeneralHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-[25px] border-2 border-white px-7 py-2.5 text-sm font-medium text-white transition hover:bg-white hover:text-oxy-blue"
-                  >
-                    <MessageCircle className="h-4 w-4 text-whatsapp" />
-                    <span>Asesoría en Ecuador</span>
-                  </a>
+            <div key={sec.id}>
+              <section
+                id="nosotros"
+                className="relative overflow-hidden bg-[#23415f] px-4 py-20 text-white sm:px-6"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/sitio/historia/brandstory-hero.jpg"
+                  alt="OxygenCeuticals — Historia de la Marca"
+                  className="absolute inset-0 h-full w-full object-cover opacity-25"
+                />
+                <ScrollFadeIn className="relative mx-auto max-w-4xl text-center space-y-5">
+                  <span className="inline-block rounded-full border border-white/25 bg-white/10 px-4 py-1 text-xs font-semibold uppercase tracking-[0.2em]">
+                    Origen Corea del Sur · Dermocosmética con Oxígeno Puro
+                  </span>
+                  <h2 className="font-serif text-3xl font-semibold sm:text-4xl">{sec.titulo}</h2>
+                  <p className="mx-auto max-w-2xl text-base leading-relaxed text-white/90">
+                    {sec.subtitulo ||
+                      "OxygenCeuticals combina ciencia dermatológica coreana, oxígeno puro y certificaciones ISO 22716 para restaurar la vitalidad y barrera de tu piel. Conoce el origen real de la marca y accede a sus fórmulas en Ecuador."}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+                    <Link
+                      href="/nosotros"
+                      className="inline-flex items-center gap-2 rounded-[25px] bg-white px-7 py-2.5 text-sm font-semibold text-oxy-blue transition hover:bg-oxy-ice"
+                    >
+                      <span>Conocer la Historia de la Marca</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <a
+                      href={whatsappGeneralHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-[25px] border-2 border-white px-7 py-2.5 text-sm font-medium text-white transition hover:bg-white hover:text-oxy-blue"
+                    >
+                      <MessageCircle className="h-4 w-4 text-whatsapp" />
+                      <span>Asesoría en Ecuador</span>
+                    </a>
+                  </div>
+                </ScrollFadeIn>
+              </section>
+
+              {/* Tira oficial de clínicas dermatológicas aliadas (logo-list del Home original) */}
+              <section className="border-t border-oxy-border bg-white px-4 py-12 sm:px-6">
+                <div className="mx-auto max-w-7xl space-y-6 text-center">
+                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-oxy-blue">
+                    Respaldado por Clínicas Dermatológicas y Estéticas Internacionales
+                  </p>
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-5">
+                    {logosPartners.slice(0, 15).map((partner) => (
+                      <div
+                        key={partner.url}
+                        className="flex h-16 items-center justify-center rounded-lg border border-oxy-border/70 bg-white px-3 py-2"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={partner.url}
+                          alt={partner.nombre}
+                          loading="lazy"
+                          className="max-h-10 max-w-full object-contain opacity-80 transition hover:opacity-100"
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </ScrollFadeIn>
-            </section>
+              </section>
+            </div>
           );
         }
 

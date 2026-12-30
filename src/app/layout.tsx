@@ -25,6 +25,13 @@ export const metadata: Metadata = {
   },
   description:
     "Accede en Ecuador a la línea profesional de dermocosmética coreana OxygenCeuticals. Cuidado diario y recuperación post-procedimiento con asesoría directa por WhatsApp.",
+  icons: {
+    icon: "/sitio/marca/favicon.png",
+    apple: "/sitio/marca/favicon.png",
+  },
+  openGraph: {
+    images: [{ url: "/sitio/marca/og-logo.jpg" }],
+  },
 };
 
 export default function RootLayout({

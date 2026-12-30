@@ -16,6 +16,7 @@ export interface NecesidadPielItem {
   id: string;
   slug: string;
   nombre: string;
+  imagenUrl?: string | null;
 }
 
 export interface TaxonomiasCatalogo {
@@ -86,6 +87,7 @@ export interface ProductoDetalleCompleto {
   lineaId: string | null;
   lineaNombre: string | null;
   imagenes: ImagenProductoItem[];
+  imagenesDetalle: string[];
   variantes: VarianteProductoItem[];
   necesidadIds: string[];
   necesidadNombres: string[];

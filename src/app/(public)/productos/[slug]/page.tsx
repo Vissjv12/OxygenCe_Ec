@@ -68,6 +68,33 @@ export default async function ProductoDetallePage({
         <ProductDetailClient producto={producto} whatsapp={config.whatsapp} />
       </section>
 
+      {/* Banners e infografías de detalle 1:1 del producto original */}
+      {producto.imagenesDetalle.length > 0 && (
+        <section className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
+          <div className="mb-6 border-b border-oxy-border pb-3 text-center">
+            <span className="text-xs font-bold uppercase tracking-[0.22em] text-oxy-blue">
+              Ficha Visual del Producto
+            </span>
+          </div>
+          <div className="space-y-4">
+            {producto.imagenesDetalle.map((url, idx) => (
+              <div
+                key={`${url}-${idx}`}
+                className="overflow-hidden rounded-xl border border-oxy-border/60 bg-white"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={`${producto.nombre} — detalle visual ${idx + 1}`}
+                  loading="lazy"
+                  className="mx-auto h-auto w-full object-contain"
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Franja de identidad de marca fiel al PDP original */}
       <section className="mt-10 bg-oxy-ice px-4 py-10 text-center">
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-oxy-blue">
