@@ -4,7 +4,11 @@ import { ejecutarTransaccionAcid } from "@/core/db";
 import type { ImagenElementoJson } from "@/core/db/schema";
 import { registradorAuditoria } from "@/core/security/audit-logger";
 import { obtenerContextoPeticion } from "@/core/security/client-ip";
-import { esUrlExternaSegura, validarDestinoRedireccion } from "@/core/security/safe-url";
+import {
+  esRutaInternaSegura,
+  esUrlExternaSegura,
+  validarDestinoRedireccion,
+} from "@/core/security/safe-url";
 import { generarSlug } from "@/core/utils/slug";
 import { requerirSesionAdmin } from "@/modules/auth/application/session-service";
 import type { SeccionConElementos } from "../domain/entities";
@@ -17,9 +21,12 @@ const esquemaTextosSeccion = z.object({
 });
 
 const esquemaImagen = z.object({
-  url: z.string().trim().refine(esUrlExternaSegura, {
-    message: "La URL de la foto debe usar https://",
-  }),
+  url: z
+    .string()
+    .trim()
+    .refine((v) => esUrlExternaSegura(v) || esRutaInternaSegura(v), {
+      message: "La URL de la foto debe usar https:// o una ruta local válida",
+    }),
   publicIdNube: z.string().optional(),
   textoAlternativo: z.string().max(200).optional(),
   ordenVisual: z.number().int().min(0),

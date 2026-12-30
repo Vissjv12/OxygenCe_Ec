@@ -22,6 +22,7 @@ documentacion/
 
 # Fotos temporales locales antes de migrar a Cloudinary
 public/productos/
+public/sitio/
 
 # Logs y temporales
 npm-debug.log*
