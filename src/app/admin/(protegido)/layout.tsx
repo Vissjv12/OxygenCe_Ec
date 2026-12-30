@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { sql } from "drizzle-orm";
 import { obtenerDb } from "@/core/db";
-import { imagenesProducto, productos, seccionesSitio } from "@/core/db/schema";
+import { productos, seccionesSitio } from "@/core/db/schema";
 import { requerirSesionAdmin } from "@/modules/auth/application/session-service";
 import { AdminShellNav } from "@/modules/auth/presentation/AdminShellNav";
 
@@ -20,18 +20,8 @@ export default async function AdminProtegidoLayout({
   const sesion = await requerirSesionAdmin();
   const db = obtenerDb();
 
-  const [resProd, resFotos, resSec] = await Promise.all([
-    db
-      .select({
-        total: sql<number>`count(*)::int`,
-        agotadosOOcultos: sql<number>`count(*) filter (where ${productos.activo} = false or ${productos.estadoStock} <> 'disponible')::int`,
-      })
-      .from(productos),
-    db
-      .select({
-        conFoto: sql<number>`count(distinct ${imagenesProducto.productoId})::int`,
-      })
-      .from(imagenesProducto),
+  const [resProd, resSec] = await Promise.all([
+    db.select({ total: sql<number>`count(*)::int` }).from(productos),
     db
       .select({
         activas: sql<number>`count(*) filter (where ${seccionesSitio.habilitada} = true)::int`,
@@ -40,8 +30,6 @@ export default async function AdminProtegidoLayout({
   ]);
 
   const totalProductos = resProd[0]?.total ?? 0;
-  const sinFoto = Math.max(0, totalProductos - (resFotos[0]?.conFoto ?? 0));
-  const alertasCatalogo = Math.max(sinFoto, resProd[0]?.agotadosOOcultos ?? 0);
 
   return (
     <div className="min-h-screen bg-oxy-canvas text-oxy-title lg:flex">
@@ -51,7 +39,7 @@ export default async function AdminProtegidoLayout({
         conteos={{
           totalProductos,
           seccionesActivas: resSec[0]?.activas ?? 0,
-          alertasCatalogo,
+          alertasCatalogo: 0,
         }}
       />
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">

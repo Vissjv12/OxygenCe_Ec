@@ -2,6 +2,8 @@ export type TipoEventoPublico =
   | "visita_producto"
   | "clic_whatsapp_producto"
   | "clic_whatsapp_general"
+  | "visita_seccion"
+  | "quiz_completado"
   | "busqueda";
 
 /**

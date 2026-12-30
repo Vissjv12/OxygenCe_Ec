@@ -1,10 +1,9 @@
-import { asc, desc, eq, gte, sql } from "drizzle-orm";
+import { asc, desc, eq, gte } from "drizzle-orm";
 import { obtenerDb } from "@/core/db";
 import {
   categorias,
   configuracionesSitio,
   eventosAnalitica,
-  imagenesProducto,
   productos,
   registrosAuditoria,
   seccionesSitio,
@@ -15,27 +14,28 @@ export interface PuntoSerieDiaria {
   etiqueta: string;
   vistas: number;
   clicsWhatsapp: number;
+  visitasSecciones: number;
 }
 
-export interface ResumenCategoriaStats {
-  categoriaId: string;
-  nombre: string;
-  totalProductos: number;
-  visibles: number;
-  consultas: number;
-}
-
-export interface ProductoConAlerta {
+export interface EstadisticaProducto {
   id: string;
   nombre: string;
   categoriaId: string;
   categoriaNombre: string;
   precioBaseUsd: string;
-  activo: boolean;
-  estadoStock: string;
-  totalFotos: number;
-  motivo: string;
-  severidad: "amber" | "red" | "slate";
+  vistas7d: number;
+  vistas14d: number;
+  vistas30d: number;
+  whatsapp7d: number;
+  whatsapp14d: number;
+  whatsapp30d: number;
+}
+
+export interface EstadisticaSeccion {
+  nombre: string;
+  visitas7d: number;
+  visitas14d: number;
+  visitas30d: number;
 }
 
 export interface EventoAuditoriaResumen {
@@ -47,96 +47,80 @@ export interface EventoAuditoriaResumen {
 export interface DatosDashboardEstadisticas {
   kpis: {
     totalProductos: number;
-    productosVisibles: number;
-    precioPromedioUsd: number;
     seccionesActivas: number;
     totalSecciones: number;
-    vistas30d: number;
-    clicsWhatsapp30d: number;
-    tasaConversionPct: number;
-    productosSinFoto: number;
-    totalAlertas: number;
     numeroWhatsapp: string;
   };
+  categorias: { id: string; nombre: string }[];
   serie30Dias: PuntoSerieDiaria[];
-  porCategoria: ResumenCategoriaStats[];
-  productosAtencion: ProductoConAlerta[];
+  rankingProductos: EstadisticaProducto[];
+  visitasPorSeccion: EstadisticaSeccion[];
   actividadReciente: EventoAuditoriaResumen[];
 }
 
 export async function obtenerDatosDashboardEstadisticas(): Promise<DatosDashboardEstadisticas> {
   const db = obtenerDb();
-  const hace30Dias = new Date();
-  hace30Dias.setHours(0, 0, 0, 0);
-  hace30Dias.setDate(hace30Dias.getDate() - 29);
-
-  const [
-    listaProductos,
-    conteoFotos,
-    listaCategorias,
-    listaSecciones,
-    eventosRecientes,
-    cfgWhatsapp,
-    auditoria,
-  ] = await Promise.all([
-    db
-      .select({
-        id: productos.id,
-        nombre: productos.nombre,
-        categoriaId: productos.categoriaId,
-        categoriaNombre: categorias.nombre,
-        precioBaseUsd: productos.precioBaseUsd,
-        activo: productos.activo,
-        estadoStock: productos.estadoStock,
-      })
-      .from(productos)
-      .innerJoin(categorias, eq(productos.categoriaId, categorias.id))
-      .orderBy(asc(productos.nombre)),
-    db
-      .select({
-        productoId: imagenesProducto.productoId,
-        total: sql<number>`count(*)::int`,
-      })
-      .from(imagenesProducto)
-      .groupBy(imagenesProducto.productoId),
-    db
-      .select({ id: categorias.id, nombre: categorias.nombre })
-      .from(categorias)
-      .where(eq(categorias.activo, true))
-      .orderBy(asc(categorias.ordenVisual)),
-    db.select({ habilitada: seccionesSitio.habilitada }).from(seccionesSitio),
-    db
-      .select({
-        tipo: eventosAnalitica.tipo,
-        productoId: eventosAnalitica.productoId,
-        creadoEn: eventosAnalitica.creadoEn,
-      })
-      .from(eventosAnalitica)
-      .where(gte(eventosAnalitica.creadoEn, hace30Dias)),
-    db
-      .select({ valor: configuracionesSitio.valor })
-      .from(configuracionesSitio)
-      .where(eq(configuracionesSitio.clave, "whatsapp_numero"))
-      .limit(1),
-    db
-      .select({
-        id: registrosAuditoria.id,
-        accion: registrosAuditoria.accion,
-        creadoEn: registrosAuditoria.creadoEn,
-      })
-      .from(registrosAuditoria)
-      .orderBy(desc(registrosAuditoria.creadoEn))
-      .limit(6),
-  ]);
-
-  const fotosPorProd = new Map(conteoFotos.map((f) => [f.productoId, f.total]));
-  const catPorProd = new Map(listaProductos.map((p) => [p.id, p.categoriaId]));
-
-  // Construir serie de 30 días continuos (con ceros donde no hubo tráfico aún)
-  const serieMapa = new Map<string, { vistas: number; clicsWhatsapp: number }>();
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
 
+  const hace30Dias = new Date(hoy);
+  hace30Dias.setDate(hoy.getDate() - 29);
+
+  const hace14Dias = new Date(hoy);
+  hace14Dias.setDate(hoy.getDate() - 13);
+
+  const hace7Dias = new Date(hoy);
+  hace7Dias.setDate(hoy.getDate() - 6);
+
+  const [listaProductos, listaCategorias, listaSecciones, eventosRecientes, cfgWhatsapp, auditoria] =
+    await Promise.all([
+      db
+        .select({
+          id: productos.id,
+          nombre: productos.nombre,
+          categoriaId: productos.categoriaId,
+          categoriaNombre: categorias.nombre,
+          precioBaseUsd: productos.precioBaseUsd,
+        })
+        .from(productos)
+        .innerJoin(categorias, eq(productos.categoriaId, categorias.id))
+        .orderBy(asc(productos.nombre)),
+      db
+        .select({ id: categorias.id, nombre: categorias.nombre })
+        .from(categorias)
+        .where(eq(categorias.activo, true))
+        .orderBy(asc(categorias.ordenVisual)),
+      db.select({ habilitada: seccionesSitio.habilitada }).from(seccionesSitio),
+      db
+        .select({
+          tipo: eventosAnalitica.tipo,
+          productoId: eventosAnalitica.productoId,
+          referencia: eventosAnalitica.referencia,
+          creadoEn: eventosAnalitica.creadoEn,
+        })
+        .from(eventosAnalitica)
+        .where(gte(eventosAnalitica.creadoEn, hace30Dias)),
+      db
+        .select({ valor: configuracionesSitio.valor })
+        .from(configuracionesSitio)
+        .where(eq(configuracionesSitio.clave, "whatsapp_numero"))
+        .limit(1),
+      db
+        .select({
+          id: registrosAuditoria.id,
+          accion: registrosAuditoria.accion,
+          creadoEn: registrosAuditoria.creadoEn,
+        })
+        .from(registrosAuditoria)
+        .orderBy(desc(registrosAuditoria.creadoEn))
+        .limit(5),
+    ]);
+
+  // Serie de 30 días continuos
+  const serieMapa = new Map<
+    string,
+    { vistas: number; clicsWhatsapp: number; visitasSecciones: number }
+  >();
   const diasOrdenados: { fechaIso: string; etiqueta: string }[] = [];
   for (let i = 29; i >= 0; i -= 1) {
     const d = new Date(hoy);
@@ -147,117 +131,127 @@ export async function obtenerDatosDashboardEstadisticas(): Promise<DatosDashboar
       month: "short",
     }).format(d);
     diasOrdenados.push({ fechaIso, etiqueta });
-    serieMapa.set(fechaIso, { vistas: 0, clicsWhatsapp: 0 });
+    serieMapa.set(fechaIso, { vistas: 0, clicsWhatsapp: 0, visitasSecciones: 0 });
   }
 
-  let vistas30d = 0;
-  let clicsWhatsapp30d = 0;
-  const consultasPorCategoria = new Map<string, number>();
+  // Contadores por producto y por sección
+  const statsPorProducto = new Map<
+    string,
+    {
+      vistas7d: number;
+      vistas14d: number;
+      vistas30d: number;
+      whatsapp7d: number;
+      whatsapp14d: number;
+      whatsapp30d: number;
+    }
+  >();
+
+  const statsPorSeccion = new Map<
+    string,
+    { visitas7d: number; visitas14d: number; visitas30d: number }
+  >();
 
   for (const ev of eventosRecientes) {
-    const claveDia = ev.creadoEn.toISOString().slice(0, 10);
+    const fecha = ev.creadoEn;
+    const claveDia = fecha.toISOString().slice(0, 10);
     const cubo = serieMapa.get(claveDia);
+    const en14 = fecha >= hace14Dias;
+    const en7 = fecha >= hace7Dias;
 
     if (ev.tipo === "visita_producto") {
-      vistas30d += 1;
       if (cubo) cubo.vistas += 1;
+      if (ev.productoId) {
+        const reg = statsPorProducto.get(ev.productoId) ?? {
+          vistas7d: 0,
+          vistas14d: 0,
+          vistas30d: 0,
+          whatsapp7d: 0,
+          whatsapp14d: 0,
+          whatsapp30d: 0,
+        };
+        reg.vistas30d += 1;
+        if (en14) reg.vistas14d += 1;
+        if (en7) reg.vistas7d += 1;
+        statsPorProducto.set(ev.productoId, reg);
+      }
     } else if (ev.tipo === "clic_whatsapp_producto" || ev.tipo === "clic_whatsapp_general") {
-      clicsWhatsapp30d += 1;
       if (cubo) cubo.clicsWhatsapp += 1;
       if (ev.productoId) {
-        const catId = catPorProd.get(ev.productoId);
-        if (catId) {
-          consultasPorCategoria.set(catId, (consultasPorCategoria.get(catId) ?? 0) + 1);
-        }
+        const reg = statsPorProducto.get(ev.productoId) ?? {
+          vistas7d: 0,
+          vistas14d: 0,
+          vistas30d: 0,
+          whatsapp7d: 0,
+          whatsapp14d: 0,
+          whatsapp30d: 0,
+        };
+        reg.whatsapp30d += 1;
+        if (en14) reg.whatsapp14d += 1;
+        if (en7) reg.whatsapp7d += 1;
+        statsPorProducto.set(ev.productoId, reg);
       }
+    } else if (ev.tipo === "visita_seccion" || ev.tipo === "quiz_completado") {
+      if (cubo) cubo.visitasSecciones += 1;
+      const nombreSeccion =
+        ev.tipo === "quiz_completado"
+          ? "Quiz de Recomendación (Completado)"
+          : ev.referencia?.trim() || "Portada (Inicio)";
+      const reg = statsPorSeccion.get(nombreSeccion) ?? {
+        visitas7d: 0,
+        visitas14d: 0,
+        visitas30d: 0,
+      };
+      reg.visitas30d += 1;
+      if (en14) reg.visitas14d += 1;
+      if (en7) reg.visitas7d += 1;
+      statsPorSeccion.set(nombreSeccion, reg);
     }
   }
 
   const serie30Dias: PuntoSerieDiaria[] = diasOrdenados.map((d) => {
-    const valores = serieMapa.get(d.fechaIso) ?? { vistas: 0, clicsWhatsapp: 0 };
+    const valores = serieMapa.get(d.fechaIso) ?? {
+      vistas: 0,
+      clicsWhatsapp: 0,
+      visitasSecciones: 0,
+    };
     return {
       fechaIso: d.fechaIso,
       etiqueta: d.etiqueta,
-      vistas: valores.vistas,
-      clicsWhatsapp: valores.clicsWhatsapp,
+      ...valores,
     };
   });
 
-  // Agrupación por categoría
-  const porCategoria: ResumenCategoriaStats[] = listaCategorias.map((cat) => {
-    const prodsCat = listaProductos.filter((p) => p.categoriaId === cat.id);
+  const rankingProductos: EstadisticaProducto[] = listaProductos.map((p) => {
+    const s = statsPorProducto.get(p.id) ?? {
+      vistas7d: 0,
+      vistas14d: 0,
+      vistas30d: 0,
+      whatsapp7d: 0,
+      whatsapp14d: 0,
+      whatsapp30d: 0,
+    };
     return {
-      categoriaId: cat.id,
-      nombre: cat.nombre,
-      totalProductos: prodsCat.length,
-      visibles: prodsCat.filter((p) => p.activo).length,
-      consultas: consultasPorCategoria.get(cat.id) ?? 0,
+      ...p,
+      ...s,
     };
   });
 
-  // Productos que requieren atención (sin foto, agotados, pocas unidades u ocultos)
-  const productosAtencion: ProductoConAlerta[] = [];
-  let productosSinFoto = 0;
-
-  for (const p of listaProductos) {
-    const totalFotos = fotosPorProd.get(p.id) ?? 0;
-    if (totalFotos === 0) productosSinFoto += 1;
-
-    if (p.estadoStock === "agotado") {
-      productosAtencion.push({
-        ...p,
-        totalFotos,
-        motivo: "Marcado como agotado",
-        severidad: "red",
-      });
-    } else if (totalFotos === 0) {
-      productosAtencion.push({
-        ...p,
-        totalFotos,
-        motivo: "Falta subir fotos reales",
-        severidad: "amber",
-      });
-    } else if (p.estadoStock === "pocas_unidades") {
-      productosAtencion.push({
-        ...p,
-        totalFotos,
-        motivo: "Pocas unidades disponibles",
-        severidad: "amber",
-      });
-    } else if (!p.activo) {
-      productosAtencion.push({
-        ...p,
-        totalFotos,
-        motivo: "Guardado como oculto (borrador)",
-        severidad: "slate",
-      });
-    }
-  }
-
-  const totalProductos = listaProductos.length;
-  const productosVisibles = listaProductos.filter((p) => p.activo).length;
-  const sumaPrecios = listaProductos.reduce((acc, p) => acc + Number(p.precioBaseUsd), 0);
-  const precioPromedioUsd = totalProductos > 0 ? sumaPrecios / totalProductos : 0;
-  const tasaConversionPct =
-    vistas30d > 0 ? Math.min(100, Math.round((clicsWhatsapp30d / vistas30d) * 1000) / 10) : 0;
+  const visitasPorSeccion: EstadisticaSeccion[] = Array.from(statsPorSeccion.entries())
+    .map(([nombre, v]) => ({ nombre, ...v }))
+    .sort((a, b) => b.visitas30d - a.visitas30d);
 
   return {
     kpis: {
-      totalProductos,
-      productosVisibles,
-      precioPromedioUsd,
+      totalProductos: listaProductos.length,
       seccionesActivas: listaSecciones.filter((s) => s.habilitada).length,
       totalSecciones: listaSecciones.length,
-      vistas30d,
-      clicsWhatsapp30d,
-      tasaConversionPct,
-      productosSinFoto,
-      totalAlertas: productosAtencion.length,
       numeroWhatsapp: cfgWhatsapp[0]?.valor || "Sin configurar",
     },
+    categorias: listaCategorias,
     serie30Dias,
-    porCategoria,
-    productosAtencion,
+    rankingProductos,
+    visitasPorSeccion,
     actividadReciente: auditoria.map((a) => ({
       id: a.id,
       accion: a.accion,

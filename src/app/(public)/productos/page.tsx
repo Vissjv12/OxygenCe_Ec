@@ -5,6 +5,7 @@ import {
 } from "@/modules/storefront/application/storefront-service";
 import { CatalogFiltersBar } from "@/modules/storefront/presentation/CatalogFiltersBar";
 import { ProductGalleryGrid } from "@/modules/storefront/presentation/ProductGalleryGrid";
+import { SectionViewTracker } from "@/modules/storefront/presentation/SectionViewTracker";
 
 export const metadata: Metadata = {
   title: "Catálogo de Productos",
@@ -62,6 +63,7 @@ export default async function CatalogoPublicoPage({
 
   return (
     <div>
+      <SectionViewTracker seccion={tituloEncabezado} />
       {/* Banner superior sobrio igual a /collections/all-products */}
       <section className="border-b border-oxy-border bg-oxy-ice px-4 py-14 text-center sm:px-6">
         <div className="mx-auto max-w-3xl space-y-2">

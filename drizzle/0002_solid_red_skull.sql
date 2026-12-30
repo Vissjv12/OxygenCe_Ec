@@ -1,0 +1,2 @@
+ALTER TABLE "eventos_analitica" DROP CONSTRAINT "chk_evento_analitica_tipo";--> statement-breakpoint
+ALTER TABLE "eventos_analitica" ADD CONSTRAINT "chk_evento_analitica_tipo" CHECK ("eventos_analitica"."tipo" IN ('visita_producto', 'clic_whatsapp_producto', 'clic_whatsapp_general', 'visita_seccion', 'quiz_completado', 'busqueda'));

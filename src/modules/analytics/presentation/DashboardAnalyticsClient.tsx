@@ -3,30 +3,18 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
-  ArrowRight,
-  Clock,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   Eye,
   MessageCircle,
-  Package,
   Plus,
   Search,
-  Sparkles,
+  Trophy,
 } from "lucide-react";
 import type { DatosDashboardEstadisticas } from "../application/analytics-service";
 
-const etiquetasActividad: Record<string, string> = {
-  LOGIN_EXITOSO: "Iniciaste sesión en el panel",
-  LOGOUT: "Cerraste sesión",
-  CAMBIO_CONTRASENA: "Actualizaste tu contraseña",
-  PRODUCTO_CREADO: "Agregaste producto(s) al catálogo",
-  PRODUCTO_ACTUALIZADO: "Actualizaste producto(s)",
-  PRODUCTO_ELIMINADO: "Eliminaste producto(s)",
-  SECCION_ACTUALIZADA: "Cambiaste las partes visibles de tu página",
-  CONFIGURACION_ACTUALIZADA: "Actualizaste WhatsApp o redes sociales",
-};
-
-const coloresCategoria = [
+const coloresSeccion = [
   "#355f8a",
   "#0ea5e9",
   "#10b981",
@@ -54,7 +42,9 @@ function construirRutaCurva(puntos: { x: number; y: number }[]): string {
 export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstadisticas }) {
   const [rangoDias, setRangoDias] = useState<7 | 14 | 30>(14);
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
-  const [busquedaAlertas, setBusquedaAlertas] = useState("");
+  const [ordenRanking, setOrdenRanking] = useState<"whatsapp" | "vistas">("whatsapp");
+  const [rankingExpandido, setRankingExpandido] = useState(false);
+  const [busquedaProducto, setBusquedaProducto] = useState("");
   const [indiceHover, setIndiceHover] = useState<number | null>(null);
 
   const serieFiltrada = useMemo(
@@ -72,25 +62,55 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
     [serieFiltrada]
   );
 
-  const alertasFiltradas = useMemo(() => {
-    const q = busquedaAlertas.trim().toLowerCase();
-    return datos.productosAtencion.filter((item) => {
-      if (categoriaFiltro && item.categoriaId !== categoriaFiltro) return false;
-      if (q && !`${item.nombre} ${item.categoriaNombre} ${item.motivo}`.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
-    });
-  }, [datos.productosAtencion, categoriaFiltro, busquedaAlertas]);
+  const visitasSeccionesPeriodo = useMemo(
+    () => serieFiltrada.reduce((acc, p) => acc + p.visitasSecciones, 0),
+    [serieFiltrada]
+  );
 
-  const categoriasChart = useMemo(() => {
-    const base = categoriaFiltro
-      ? datos.porCategoria.filter((c) => c.categoriaId === categoriaFiltro)
-      : datos.porCategoria;
-    return base.filter((c) => c.totalProductos > 0 || base.length <= 6).slice(0, 8);
-  }, [datos.porCategoria, categoriaFiltro]);
+  const tasaInteres =
+    vistasPeriodo > 0 ? Math.min(100, Math.round((clicsPeriodo / vistasPeriodo) * 1000) / 10) : 0;
 
-  // Geometría limpia SVG para gráfica 1 (Interés y Consultas WhatsApp)
+  // Ranking dinámico por período y orden
+  const productosOrdenados = useMemo(() => {
+    const q = busquedaProducto.trim().toLowerCase();
+    return datos.rankingProductos
+      .filter((p) => {
+        if (categoriaFiltro && p.categoriaId !== categoriaFiltro) return false;
+        if (q && !`${p.nombre} ${p.categoriaNombre}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .map((p) => {
+        const vistas =
+          rangoDias === 7 ? p.vistas7d : rangoDias === 14 ? p.vistas14d : p.vistas30d;
+        const whatsapp =
+          rangoDias === 7 ? p.whatsapp7d : rangoDias === 14 ? p.whatsapp14d : p.whatsapp30d;
+        return { ...p, vistas, whatsapp };
+      })
+      .sort((a, b) => {
+        if (ordenRanking === "whatsapp") {
+          return b.whatsapp - a.whatsapp || b.vistas - a.vistas || a.nombre.localeCompare(b.nombre);
+        }
+        return b.vistas - a.vistas || b.whatsapp - a.whatsapp || a.nombre.localeCompare(b.nombre);
+      });
+  }, [datos.rankingProductos, categoriaFiltro, busquedaProducto, rangoDias, ordenRanking]);
+
+  const productoMasSolicitado = productosOrdenados[0] ?? null;
+
+  // Visitas por sección filtradas por período
+  const seccionesPeriodo = useMemo(() => {
+    return datos.visitasPorSeccion
+      .map((s) => ({
+        nombre: s.nombre,
+        visitas: rangoDias === 7 ? s.visitas7d : rangoDias === 14 ? s.visitas14d : s.visitas30d,
+      }))
+      .filter((s) => s.visitas > 0)
+      .sort((a, b) => b.visitas - a.visitas);
+  }, [datos.visitasPorSeccion, rangoDias]);
+
+  const seccionTop = seccionesPeriodo[0] ?? null;
+  const maxSeccion = Math.max(1, ...seccionesPeriodo.map((s) => s.visitas));
+
+  // Geometría SVG para gráfica de evolución diaria
   const ancho = 560;
   const alto = 230;
   const padIzq = 38;
@@ -99,13 +119,10 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
   const padAbajo = 34;
   const maxValor = Math.max(
     4,
-    ...serieFiltrada.map((p) => Math.max(p.vistas, p.clicsWhatsapp))
+    ...serieFiltrada.map((p) => Math.max(p.vistas, p.clicsWhatsapp, p.visitasSecciones))
   );
   const pasoX =
-    serieFiltrada.length > 1
-      ? (ancho - padIzq - padDer) / (serieFiltrada.length - 1)
-      : 0;
-
+    serieFiltrada.length > 1 ? (ancho - padIzq - padDer) / (serieFiltrada.length - 1) : 0;
   const escalaY = (val: number) =>
     alto - padAbajo - (val / maxValor) * (alto - padArriba - padAbajo);
 
@@ -126,18 +143,21 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
       : "";
 
   const puntoHover = indiceHover !== null ? serieFiltrada[indiceHover] : null;
-  const maxCat = Math.max(1, ...categoriasChart.map((c) => c.totalProductos));
+  const productosVisiblesTabla = rankingExpandido
+    ? productosOrdenados
+    : productosOrdenados.slice(0, 4);
 
   return (
     <div className="space-y-6">
-      {/* Cabecera estilo Filament con fuente Serif de marca */}
+      {/* Cabecera */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-serif text-2xl font-semibold tracking-tight text-oxy-title sm:text-3xl">
-            Resumen y Estadísticas
+            Estadísticas y Visitas
           </h1>
-          <p className="mt-1 text-sm text-oxy-body">
-            Rendimiento real de tu catálogo en Ecuador, consultas por WhatsApp y tareas pendientes.
+          <p className="mt-1 text-sm sm:text-base text-oxy-body">
+            Contadores reales de visitas a secciones, interés por producto y consultas directas a
+            WhatsApp.
           </p>
         </div>
 
@@ -146,14 +166,14 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
           className="inline-flex items-center gap-2 rounded-full bg-oxy-blue px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-oxy-blue-dark"
         >
           <Plus className="h-4 w-4" />
-          <span>Gestionar Productos</span>
+          <span>Ir a Mis Productos</span>
         </Link>
       </div>
 
-      {/* Barra de filtros blanca estilo Filament */}
+      {/* Barra de filtros */}
       <div className="grid gap-4 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-stone-600">Período de análisis</label>
+          <label className="block text-xs font-semibold text-stone-600">Período</label>
           <select
             value={rangoDias}
             onChange={(e) => setRangoDias(Number(e.target.value) as 7 | 14 | 30)}
@@ -166,53 +186,59 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-stone-600">Categoría de producto</label>
+          <label className="block text-xs font-semibold text-stone-600">Filtrar categoría</label>
           <select
             value={categoriaFiltro}
             onChange={(e) => setCategoriaFiltro(e.target.value)}
             className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm font-medium text-oxy-title outline-none focus:border-oxy-blue focus:bg-white"
           >
             <option value="">Todas las categorías</option>
-            {datos.porCategoria.map((c) => (
-              <option key={c.categoriaId} value={c.categoriaId}>
-                {c.nombre} ({c.totalProductos})
+            {datos.categorias.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre}
               </option>
             ))}
           </select>
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-stone-600">WhatsApp conectado</label>
-          <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm">
-            <span className="truncate font-semibold text-oxy-title">{datos.kpis.numeroWhatsapp}</span>
-            <Link href="/admin/whatsapp" className="text-xs font-semibold text-oxy-blue hover:underline">
-              Editar
-            </Link>
+          <label className="block text-xs font-semibold text-stone-600">Producto #1 actual</label>
+          <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-amber-50/60 px-3.5 py-2.5 text-sm">
+            <Trophy className="h-4 w-4 shrink-0 text-amber-600" />
+            <span className="truncate font-semibold text-oxy-title">
+              {productoMasSolicitado &&
+              (productoMasSolicitado.whatsapp > 0 || productoMasSolicitado.vistas > 0)
+                ? productoMasSolicitado.nombre
+                : "Esperando visitas"}
+            </span>
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-stone-600">Secciones de portada</label>
+          <label className="block text-xs font-semibold text-stone-600">WhatsApp activo</label>
           <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm">
-            <span className="font-semibold text-oxy-title">
-              {datos.kpis.seccionesActivas} de {datos.kpis.totalSecciones} activas
+            <span className="truncate font-semibold text-oxy-title">
+              {datos.kpis.numeroWhatsapp}
             </span>
-            <Link href="/admin/secciones" className="text-xs font-semibold text-oxy-blue hover:underline">
-              Ajustar
+            <Link
+              href="/admin/whatsapp"
+              className="text-xs font-semibold text-oxy-blue hover:underline"
+            >
+              Cambiar
             </Link>
           </div>
         </div>
       </div>
 
-      {/* 4 Tarjetas KPI estilo Filament con curvas de color semántico abajo */}
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1: Esmeralda — Consultas WhatsApp */}
+      {/* 3 Tarjetas KPI limpias enfocadas solo en contadores reales */}
+      <div className="grid gap-5 md:grid-cols-3">
+        {/* KPI 1: Consultas WhatsApp */}
         <div className="relative overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs">
           <p className="text-sm font-medium text-stone-500">Consultas por WhatsApp</p>
           <p className="mt-2 text-3xl font-bold tracking-tight text-oxy-title">{clicsPeriodo}</p>
           <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-emerald-600">
             <MessageCircle className="h-4 w-4" />
-            <span>En los últimos {rangoDias} días</span>
+            <span>Tasa de interés: {tasaInteres}%</span>
           </p>
           <svg viewBox="0 0 220 26" className="mt-3 h-6 w-full" preserveAspectRatio="none">
             <path
@@ -229,13 +255,13 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
           </svg>
         </div>
 
-        {/* KPI 2: Azul Oxígeno — Vistas de Productos */}
+        {/* KPI 2: Vistas de Productos */}
         <div className="relative overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs">
           <p className="text-sm font-medium text-stone-500">Vistas de Productos</p>
           <p className="mt-2 text-3xl font-bold tracking-tight text-oxy-title">{vistasPeriodo}</p>
           <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-sky-600">
             <Eye className="h-4 w-4" />
-            <span>Conversión: {datos.kpis.tasaConversionPct}%</span>
+            <span>En los últimos {rangoDias} días</span>
           </p>
           <svg viewBox="0 0 220 26" className="mt-3 h-6 w-full" preserveAspectRatio="none">
             <path
@@ -252,43 +278,17 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
           </svg>
         </div>
 
-        {/* KPI 3: Ámbar — Productos que requieren atención */}
+        {/* KPI 3: Personas que ingresan a Secciones */}
         <div className="relative overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs">
-          <p className="text-sm font-medium text-stone-500">Requieren Atención</p>
+          <p className="text-sm font-medium text-stone-500">Ingresos a Secciones</p>
           <p className="mt-2 text-3xl font-bold tracking-tight text-oxy-title">
-            {datos.kpis.totalAlertas}
-          </p>
-          <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-amber-600">
-            <AlertTriangle className="h-4 w-4" />
-            <span>{datos.kpis.productosSinFoto} sin fotos reales aún</span>
-          </p>
-          <svg viewBox="0 0 220 26" className="mt-3 h-6 w-full" preserveAspectRatio="none">
-            <path
-              d="M0 14 C 55 20, 115 22, 165 14 C 195 10, 210 18, 220 15 L 220 26 L 0 26 Z"
-              fill="#f59e0b"
-              fillOpacity="0.15"
-            />
-            <path
-              d="M0 14 C 55 20, 115 22, 165 14 C 195 10, 210 18, 220 15"
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth="2.2"
-            />
-          </svg>
-        </div>
-
-        {/* KPI 4: Violeta Dermocosmético — Catálogo Publicado */}
-        <div className="relative overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs">
-          <p className="text-sm font-medium text-stone-500">Catálogo Publicado</p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-oxy-title">
-            {datos.kpis.productosVisibles}{" "}
-            <span className="text-base font-normal text-stone-400">
-              / {datos.kpis.totalProductos}
-            </span>
+            {visitasSeccionesPeriodo}
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-violet-600">
-            <Sparkles className="h-4 w-4" />
-            <span>Promedio: ${datos.kpis.precioPromedioUsd.toFixed(2)} USD</span>
+            <Compass className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              {seccionTop ? `Top: ${seccionTop.nombre}` : "Inicio, Catálogo, Tratamientos..."}
+            </span>
           </p>
           <svg viewBox="0 0 220 26" className="mt-3 h-6 w-full" preserveAspectRatio="none">
             <path
@@ -306,17 +306,17 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
         </div>
       </div>
 
-      {/* 2 Gráficas interactivas lado a lado estilo Filament */}
+      {/* 2 Gráficas interactivas lado a lado */}
       <div className="grid gap-6 xl:grid-cols-2">
-        {/* Gráfica 1: Curvas suaves de Vistas vs Clics WhatsApp */}
+        {/* Gráfica 1: Vistas de Productos vs Consultas WhatsApp */}
         <div className="rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-serif text-lg font-semibold text-oxy-title">
-                Vistas y Consultas por WhatsApp
+                Vistas de Productos y Clics a WhatsApp
               </h2>
               <p className="text-xs text-stone-500">
-                Se alimenta automáticamente cada vez que alguien abre un producto o toca WhatsApp.
+                Evolución diaria real en los últimos {rangoDias} días.
               </p>
             </div>
             {puntoHover && (
@@ -330,13 +330,12 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
           <div className="w-full overflow-x-auto">
             <svg viewBox={`0 0 ${ancho} ${alto}`} className="h-60 w-full min-w-[420px]">
               <defs>
-                <linearGradient id="gradVistas" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="gradVistasProd" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
                   <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.02" />
                 </linearGradient>
               </defs>
 
-              {/* Líneas horizontales limpias */}
               {[0, 0.25, 0.5, 0.75, 1].map((f) => {
                 const val = Math.round(maxValor * f);
                 const y = escalaY(val);
@@ -357,18 +356,12 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
                 );
               })}
 
-              {/* Área y línea de Vistas */}
-              {areaVistas && <path d={areaVistas} fill="url(#gradVistas)" />}
+              {areaVistas && <path d={areaVistas} fill="url(#gradVistasProd)" />}
               {lineaVistas && (
                 <path d={lineaVistas} fill="none" stroke="#0ea5e9" strokeWidth="2.5" />
               )}
+              {lineaWa && <path d={lineaWa} fill="none" stroke="#10b981" strokeWidth="2.5" />}
 
-              {/* Línea de Clics WhatsApp */}
-              {lineaWa && (
-                <path d={lineaWa} fill="none" stroke="#10b981" strokeWidth="2.5" />
-              )}
-
-              {/* Puntos interactivos y etiquetas X */}
               {serieFiltrada.map((p, idx) => {
                 const pv = puntosVistas[idx]!;
                 const pw = puntosWa[idx]!;
@@ -412,156 +405,178 @@ export function DashboardAnalyticsClient({ datos }: { datos: DatosDashboardEstad
           </div>
         </div>
 
-        {/* Gráfica 2: Distribución del Catálogo por Categoría (Multi-color armónico) */}
+        {/* Gráfica 2: Cuántas personas ingresan a cada sección */}
         <div className="rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs">
           <div className="mb-5">
             <h2 className="font-serif text-lg font-semibold text-oxy-title">
-              Catálogo por Categoría
+              Visitas por Sección de la Página
             </h2>
             <p className="text-xs text-stone-500">
-              Cantidad de productos cargados y consultas recibidas en cada categoría.
+              Muestra cuántas personas ingresaron a Portada, Catálogo, categorías, Tratamientos o
+              Quiz en los últimos {rangoDias} días.
             </p>
           </div>
 
-          <div className="space-y-4">
-            {categoriasChart.map((cat, idx) => {
-              const color = coloresCategoria[idx % coloresCategoria.length]!;
-              const porcentaje = Math.max(6, Math.round((cat.totalProductos / maxCat) * 100));
-              return (
-                <div key={cat.categoriaId} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-oxy-title">{cat.nombre}</span>
-                    <span className="text-xs text-stone-500">
-                      <strong className="text-oxy-title">{cat.totalProductos}</strong> producto(s)
-                      {cat.consultas > 0 ? ` · ${cat.consultas} WhatsApp` : ""}
-                    </span>
+          {seccionesPeriodo.length === 0 ? (
+            <div className="flex h-52 flex-col items-center justify-center rounded-xl border border-dashed border-stone-200 bg-stone-50/60 p-6 text-center">
+              <Compass className="h-8 w-8 text-stone-300" />
+              <p className="mt-2 text-sm font-semibold text-oxy-title">
+                Aún no hay ingresos registrados en este período
+              </p>
+              <p className="mt-1 text-xs text-stone-500">
+                En cuanto los visitantes naveguen por Inicio, Catálogo o el Quiz, aparecerá el
+                desglose aquí automáticamente.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {seccionesPeriodo.slice(0, 8).map((sec, idx) => {
+                const color = coloresSeccion[idx % coloresSeccion.length]!;
+                const pct = Math.max(8, Math.round((sec.visitas / maxSeccion) * 100));
+                return (
+                  <div key={sec.nombre} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium text-oxy-title">{sec.nombre}</span>
+                      <span className="text-xs font-semibold text-oxy-blue">
+                        {sec.visitas} {sec.visitas === 1 ? "visita" : "visitas"}
+                      </span>
+                    </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-stone-100">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{ width: `${pct}%`, backgroundColor: color }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-stone-100">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${porcentaje}%`, backgroundColor: color }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Fila inferior: Tabla "Productos que requieren atención" + Actividad Reciente */}
-      <div className="grid gap-6 xl:grid-cols-12">
-        <div className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs xl:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-6 py-4">
-            <div>
-              <h2 className="font-serif text-lg font-semibold text-oxy-title">
-                Productos que requieren atención
-              </h2>
-              <p className="text-xs text-stone-500">
-                Revisa aquí productos sin foto, agotados o guardados como borrador.
-              </p>
-            </div>
-            <div className="relative w-full sm:w-64">
+      {/* Contador de visitas por producto DESPLEGABLE (para ver el más solicitado) */}
+      <div className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 px-6 py-5">
+          <div>
+            <h2 className="font-serif text-lg font-semibold text-oxy-title">
+              Contador de Visitas por Producto (Más Solicitados)
+            </h2>
+            <p className="text-xs text-stone-500">
+              Despliega la lista completa para identificar qué productos generan más vistas y
+              consultas por WhatsApp.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
               <input
                 type="text"
-                value={busquedaAlertas}
-                onChange={(e) => setBusquedaAlertas(e.target.value)}
-                placeholder="Buscar alerta..."
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/70 py-2 pl-9 pr-3 text-sm text-oxy-title outline-none focus:border-oxy-blue focus:bg-white"
+                value={busquedaProducto}
+                onChange={(e) => setBusquedaProducto(e.target.value)}
+                placeholder="Buscar producto..."
+                className="w-48 rounded-xl border border-stone-200 bg-stone-50/70 py-2 pl-9 pr-3 text-xs text-oxy-title outline-none focus:border-oxy-blue focus:bg-white"
               />
             </div>
-          </div>
 
-          {alertasFiltradas.length === 0 ? (
-            <div className="p-10 text-center space-y-2">
-              <Package className="mx-auto h-9 w-9 text-emerald-500" />
-              <p className="text-sm font-semibold text-oxy-title">¡Tu catálogo está al día!</p>
-              <p className="text-xs text-stone-500">
-                No hay productos pendientes de foto ni alertas activas con este filtro.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[580px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-stone-100 bg-stone-50/80 text-xs font-semibold text-stone-500">
-                    <th className="py-3 pl-6 pr-3">Producto</th>
-                    <th className="py-3 px-3">Categoría</th>
-                    <th className="py-3 px-3">Precio</th>
-                    <th className="py-3 px-3">Motivo</th>
-                    <th className="py-3 pl-3 pr-6 text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {alertasFiltradas.slice(0, 8).map((item) => (
-                    <tr key={item.id} className="hover:bg-stone-50/70">
-                      <td className="py-3.5 pl-6 pr-3 font-semibold text-oxy-title">
-                        {item.nombre}
-                      </td>
-                      <td className="py-3.5 px-3 text-stone-600">{item.categoriaNombre}</td>
-                      <td className="py-3.5 px-3 font-semibold text-oxy-blue">
-                        ${Number(item.precioBaseUsd).toFixed(2)}
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <span
-                          className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${
-                            item.severidad === "red"
-                              ? "bg-red-50 text-red-700"
-                              : item.severidad === "amber"
-                                ? "bg-amber-50 text-amber-800"
-                                : "bg-stone-100 text-stone-600"
-                          }`}
-                        >
-                          {item.motivo}
-                        </span>
-                      </td>
-                      <td className="py-3.5 pl-3 pr-6 text-right">
-                        <Link
-                          href={`/admin/productos/${item.id}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-oxy-blue hover:underline"
-                        >
-                          <span>Completar</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+            <select
+              value={ordenRanking}
+              onChange={(e) => setOrdenRanking(e.target.value as "whatsapp" | "vistas")}
+              className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-semibold text-oxy-title outline-none focus:border-oxy-blue"
+            >
+              <option value="whatsapp">Ordenar: Más solicitados (WhatsApp)</option>
+              <option value="vistas">Ordenar: Más visitados</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setRankingExpandido((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-oxy-blue px-4 py-2 text-xs font-semibold text-white transition hover:bg-oxy-blue-dark"
+            >
+              <span>
+                {rankingExpandido
+                  ? "Contraer listado"
+                  : `Desplegar todos (${productosOrdenados.length})`}
+              </span>
+              {rankingExpandido ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* Últimos cambios */}
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-6 shadow-xs xl:col-span-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-5 w-5 text-oxy-blue" />
-            <h2 className="font-serif text-lg font-semibold text-oxy-title">Actividad Reciente</h2>
-          </div>
-
-          {datos.actividadReciente.length === 0 ? (
-            <p className="text-sm text-stone-500">Sin actividad registrada aún.</p>
-          ) : (
-            <ul className="divide-y divide-stone-100">
-              {datos.actividadReciente.map((ev) => (
-                <li key={ev.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-                  <span className="text-oxy-title">
-                    {etiquetasActividad[ev.accion] ?? "Cambio guardado en el panel"}
-                  </span>
-                  <span className="shrink-0 text-xs text-stone-400">
-                    {new Intl.DateTimeFormat("es-EC", {
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    }).format(new Date(ev.creadoEnIso))}
-                  </span>
-                </li>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-stone-100 bg-stone-50/80 text-xs font-semibold text-stone-500">
+                <th className="w-16 py-3 pl-6 pr-2">#</th>
+                <th className="py-3 px-3">Producto</th>
+                <th className="py-3 px-3">Categoría</th>
+                <th className="py-3 px-3 text-right">Precio USD</th>
+                <th className="py-3 px-3 text-right">Visitas ({rangoDias}d)</th>
+                <th className="py-3 pl-3 pr-6 text-right">Consultas WhatsApp ({rangoDias}d)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {productosVisiblesTabla.map((p, idx) => (
+                <tr key={p.id} className="hover:bg-stone-50/70">
+                  <td className="py-3.5 pl-6 pr-2">
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                        idx === 0
+                          ? "bg-amber-100 text-amber-800"
+                          : idx === 1
+                            ? "bg-sky-100 text-sky-800"
+                            : idx === 2
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-stone-100 text-stone-600"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-3 font-semibold text-oxy-title">
+                    <Link href={`/admin/productos/${p.id}`} className="hover:text-oxy-blue">
+                      {p.nombre}
+                    </Link>
+                  </td>
+                  <td className="py-3.5 px-3 text-stone-600">{p.categoriaNombre}</td>
+                  <td className="py-3.5 px-3 text-right font-medium text-oxy-body">
+                    ${Number(p.precioBaseUsd).toFixed(2)}
+                  </td>
+                  <td className="py-3.5 px-3 text-right">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">
+                      <Eye className="h-3.5 w-3.5" />
+                      {p.vistas}
+                    </span>
+                  </td>
+                  <td className="py-3.5 pl-3 pr-6 text-right">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      {p.whatsapp}
+                    </span>
+                  </td>
+                </tr>
               ))}
-            </ul>
-          )}
+            </tbody>
+          </table>
         </div>
+
+        {!rankingExpandido && productosOrdenados.length > 4 && (
+          <div className="border-t border-stone-100 bg-stone-50/50 px-6 py-3 text-center">
+            <button
+              type="button"
+              onClick={() => setRankingExpandido(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-oxy-blue hover:underline"
+            >
+              <span>Mostrar los {productosOrdenados.length - 4} productos restantes</span>
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

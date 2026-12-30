@@ -322,7 +322,7 @@ export const eventosAnalitica = pgTable(
   (t) => [
     check(
       "chk_evento_analitica_tipo",
-      sql`${t.tipo} IN ('visita_producto', 'clic_whatsapp_producto', 'clic_whatsapp_general', 'busqueda')`
+      sql`${t.tipo} IN ('visita_producto', 'clic_whatsapp_producto', 'clic_whatsapp_general', 'visita_seccion', 'quiz_completado', 'busqueda')`
     ),
     index("idx_analitica_tipo_fecha").on(t.tipo, t.creadoEn),
     index("idx_analitica_producto").on(t.productoId),

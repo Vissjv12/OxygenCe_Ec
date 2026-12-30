@@ -9,6 +9,7 @@ import {
 import { HeroCarousel, type SlideHero } from "@/modules/storefront/presentation/HeroCarousel";
 import { ProductGalleryGrid } from "@/modules/storefront/presentation/ProductGalleryGrid";
 import { ScrollFadeIn } from "@/modules/storefront/presentation/ScrollFadeIn";
+import { SectionViewTracker } from "@/modules/storefront/presentation/SectionViewTracker";
 
 export const revalidate = 60;
 
@@ -66,6 +67,7 @@ export default async function StorefrontHomePage() {
 
   return (
     <div>
+      <SectionViewTracker seccion="Portada (Inicio)" />
       {seccionesConFondo.map(({ sec, fondoAlterno }) => {
         if (sec.clave === "hero") {
           const elementosActivos = sec.elementos.filter((e) => e.activo);

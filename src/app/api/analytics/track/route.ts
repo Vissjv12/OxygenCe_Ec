@@ -12,6 +12,8 @@ const esquemaEvento = z.object({
     "visita_producto",
     "clic_whatsapp_producto",
     "clic_whatsapp_general",
+    "visita_seccion",
+    "quiz_completado",
     "busqueda",
   ]),
   productoId: z.string().uuid().optional().nullable(),
