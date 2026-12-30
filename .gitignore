@@ -20,6 +20,9 @@ next-env.d.ts
 # Carpeta privada de documentacion (no subir a Git)
 documentacion/
 
+# Fotos temporales locales antes de migrar a Cloudinary
+public/productos/
+
 # Logs y temporales
 npm-debug.log*
 yarn-debug.log*

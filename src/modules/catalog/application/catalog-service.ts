@@ -4,7 +4,7 @@ import { ejecutarTransaccionAcid } from "@/core/db";
 import { almacenamientoCloudinary } from "@/core/media/cloudinary-storage";
 import { registradorAuditoria } from "@/core/security/audit-logger";
 import { obtenerContextoPeticion } from "@/core/security/client-ip";
-import { esUrlExternaSegura } from "@/core/security/safe-url";
+import { esRutaInternaSegura, esUrlExternaSegura } from "@/core/security/safe-url";
 import { generarSlug } from "@/core/utils/slug";
 import { requerirSesionAdmin } from "@/modules/auth/application/session-service";
 import type {
@@ -64,9 +64,12 @@ const esquemaProducto = z
     imagenes: z
       .array(
         z.object({
-          url: z.string().trim().refine(esUrlExternaSegura, {
-            message: "Todas las fotos deben usar enlaces seguros https://",
-          }),
+          url: z
+            .string()
+            .trim()
+            .refine((v) => esUrlExternaSegura(v) || esRutaInternaSegura(v), {
+              message: "Todas las fotos deben usar enlaces seguros https:// o rutas internas válidas",
+            }),
           publicIdNube: z.string().optional().nullable(),
           textoAlternativo: z.string().max(200).optional().nullable(),
           ordenVisual: z.number().int().min(0),

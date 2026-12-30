@@ -1,0 +1,559 @@
+import { config } from "dotenv";
+config({ path: ".env.local" });
+config();
+
+import { mkdir, writeFile } from "fs/promises";
+import path from "path";
+import { eq } from "drizzle-orm";
+import { cerrarPoolDb, ejecutarTransaccionAcid, obtenerDb } from "../src/core/db";
+import {
+  categorias,
+  imagenesProducto,
+  lineasProducto,
+  necesidadesPiel,
+  productoNecesidades,
+  productos,
+  variantesProducto,
+} from "../src/core/db/schema";
+import { generarSlug } from "../src/core/utils/slug";
+
+interface ShopifyAjaxVariant {
+  id: number;
+  title: string;
+  price: number; // En centavos (ej. 4500 = $45.00)
+  available: boolean;
+  sku: string | null;
+}
+
+interface ShopifyAjaxProduct {
+  id: number;
+  title: string;
+  handle: string;
+  description: string | null;
+  type: string;
+  tags: string[];
+  price: number;
+  available: boolean;
+  variants: ShopifyAjaxVariant[];
+  images: string[];
+}
+
+interface SeccionesClinicas {
+  resumenCorto: string;
+  detalles: string;
+  beneficios: string;
+  modoUso: string;
+  ingredientesClave: string;
+  ingredientesCompletos: string;
+}
+
+const BASE_URL = "https://us.oxygenceuticals.com";
+const MAX_FOTOS_POR_PRODUCTO = 5;
+const PAUSA_TIENDA_MS = 1200;
+const PAUSA_CDN_MS = 100;
+
+function parsearArgumentos(): { pagina: number; limite: number; desde: number } {
+  const args = process.argv.slice(2);
+  let pagina = 1;
+  let limite = 36;
+  let desde = 1;
+
+  for (const arg of args) {
+    if (arg.startsWith("--pagina=")) {
+      const n = Number(arg.split("=")[1]);
+      if (Number.isInteger(n) && n >= 1) pagina = n;
+    } else if (arg.startsWith("--limite=")) {
+      const n = Number(arg.split("=")[1]);
+      if (Number.isInteger(n) && n >= 1 && n <= 100) limite = n;
+    } else if (arg.startsWith("--desde=")) {
+      const n = Number(arg.split("=")[1]);
+      if (Number.isInteger(n) && n >= 1) desde = n;
+    }
+  }
+
+  return { pagina, limite, desde };
+}
+
+function esperar(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function limpiarHtmlATexto(html: string | null): string {
+  if (!html) return "";
+  return html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h1|h2|h3|h4|tr)>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&rsquo;|&lsquo;/gi, "'")
+    .replace(/&ndash;|&mdash;/gi, "-")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function extraerAcordeonesDesdeHtml(html: string): SeccionesClinicas {
+  const regexAcordeon =
+    /<details class="cc-accordion-item"[\s\S]*?<summary class="cc-accordion-item__title">([\s\S]*?)<\/summary>[\s\S]*?<div class="cc-accordion-item__content rte">([\s\S]*?)<\/div>\s*<\/div>\s*<\/details>/gi;
+
+  let detalles = "";
+  let beneficios = "";
+  let modoUso = "";
+  let ingredientesClave = "";
+  let ingredientesCompletos = "";
+
+  for (const match of html.matchAll(regexAcordeon)) {
+    const titulo = limpiarHtmlATexto(match[1] ?? "").toLowerCase();
+    const contenido = limpiarHtmlATexto(match[2] ?? "");
+    if (!contenido) continue;
+
+    if (titulo.includes("detail") || titulo.includes("description")) {
+      detalles = contenido.slice(0, 3500);
+    } else if (titulo.includes("benefit")) {
+      beneficios = contenido.slice(0, 3500);
+    } else if (titulo.includes("how to use") || titulo.includes("direction")) {
+      modoUso = contenido.slice(0, 3500);
+    } else if (
+      titulo.includes("more info") ||
+      titulo.includes("ingredient")
+    ) {
+      // Separar "Key Ingredients" de "Ingredients" (INCI completo)
+      const lineas = contenido
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      const clave: string[] = [];
+      const inci: string[] = [];
+      let bloque: "clave" | "inci" = "clave";
+
+      for (const linea of lineas) {
+        const lower = linea.toLowerCase();
+        if (/^key ingredients\b/.test(lower) || /^active ingredients\b/.test(lower)) {
+          bloque = "clave";
+          const resto = linea.replace(/^(key|active)\s+ingredients\s*:?\s*/i, "").trim();
+          if (resto) clave.push(resto);
+          continue;
+        }
+        if (/^(full\s+)?ingredients\b/.test(lower) || /^inci\b/.test(lower)) {
+          bloque = "inci";
+          const resto = linea.replace(/^(full\s+)?(ingredients|inci)\s*:?\s*/i, "").trim();
+          if (resto) inci.push(resto);
+          continue;
+        }
+        if (bloque === "clave") clave.push(linea);
+        else inci.push(linea);
+      }
+
+      if (clave.length > 0) {
+        ingredientesClave = clave.join("\n").slice(0, 3500);
+      }
+      if (inci.length > 0) {
+        ingredientesCompletos = inci.join("\n").slice(0, 5500);
+      } else if (!ingredientesClave && contenido) {
+        ingredientesCompletos = contenido.slice(0, 5500);
+      }
+    }
+  }
+
+  const primerParrafo =
+    detalles
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l.length > 20) ?? "";
+  const resumenCorto = primerParrafo.replace(/^•\s*/, "").slice(0, 360);
+
+  return {
+    resumenCorto,
+    detalles,
+    beneficios,
+    modoUso,
+    ingredientesClave,
+    ingredientesCompletos,
+  };
+}
+
+function detectarCategoriaSlug(p: ShopifyAjaxProduct): string {
+  const texto = `${p.type} ${p.title} ${p.tags.join(" ")}`.toLowerCase();
+  if (/(kit|set|duo|trio|bundle|box\b.*kit)\b/.test(texto)) return "kits";
+  if (/(sunblock|sun cream|sunscreen|spf|uv\b|sun\s)/.test(texto)) return "proteccion-solar";
+  if (/(peel|peeling|scrub|exfoliat|enzyme)/.test(texto)) return "exfoliantes";
+  if (/(cleans|foam|wash|remover|pore mask)/.test(texto)) return "limpiadores";
+  if (/(mask|sheet|modeling|body|patch)/.test(texto)) return "mascarillas";
+  if (/(serum|ampoule|essence|fluid|concentrate|booster|toner|activator|mist|gel)/.test(texto)) {
+    return "serums-y-ampollas";
+  }
+  if (/(cream|lotion|balm|moisturizer|emulsion|bb|cc)/.test(texto)) return "cremas";
+  if (/(device|tool|portable|brush|applicator|led|dome|machine|equipment)/.test(texto)) {
+    return "herramientas-y-accesorios";
+  }
+  return "serums-y-ampollas";
+}
+
+function detectarLineaSlug(p: ShopifyAjaxProduct): string | null {
+  const texto = `${p.title} ${p.tags.join(" ")}`.toLowerCase();
+  if (/ceutisome/.test(texto)) return "ceutisome";
+  if (/blue\s*aura/.test(texto)) return "blue-aura";
+  if (/skin\s*barrier|barrier\s*ato|ato\s*cream/.test(texto)) return "skin-barrier";
+  if (/regenon/.test(texto)) return "regenon";
+  if (/caviar/.test(texto)) return "caviar";
+  if (/ceuti-?shot|i\s*fill/.test(texto)) return "i-fill-ceuti-shot";
+  if (/c'?rouse/.test(texto)) return "c-rouse";
+  if (/purifying|acne|pore/.test(texto)) return "purifying";
+  if (/post\s*care|post-?procedure|acell|pp\s*cream|pp\s*mask/.test(texto)) return "post-care";
+  return null;
+}
+
+function detectarNecesidadesSlugs(
+  p: ShopifyAjaxProduct,
+  secciones: SeccionesClinicas
+): string[] {
+  const texto =
+    `${p.title} ${p.tags.join(" ")} ${secciones.detalles} ${secciones.beneficios}`.toLowerCase();
+  const encontradas = new Set<string>();
+
+  if (/post-?procedure|post\s*care|laser|peel|recovery|pp\s*(cream|mask)/.test(texto)) {
+    encontradas.add("post-procedimiento");
+  }
+  if (/dry|hydrat|moistur|aqua|hyaluronic|dehydrat/.test(texto)) {
+    encontradas.add("piel-seca");
+  }
+  if (/sensitiv|calm|sooth|redness|gentle|ato|centella/.test(texto)) {
+    encontradas.add("piel-sensible");
+  }
+  if (/barrier|ceramide|panthenol|acell/.test(texto)) {
+    encontradas.add("barrera-debilitada");
+  }
+  if (/wrinkle|anti-?aging|fine\s*line|firm|lift|caviar|peptide|collagen|regenon/.test(texto)) {
+    encontradas.add("lineas-de-expresion");
+  }
+  if (/acne|blemish|oily|pore|purif|sebum|clarif/.test(texto)) {
+    encontradas.add("piel-grasa-imperfecciones");
+  }
+  if (/bright|whitening|tone|pigment|spot|vit\s*c|vitamin\s*c|niacinamide|glutathione|ferment/.test(texto)) {
+    encontradas.add("tono-desigual");
+  }
+
+  return Array.from(encontradas);
+}
+
+function normalizarUrlImagen(src: string): string {
+  const conProtocolo = src.startsWith("//") ? `https:${src}` : src;
+  try {
+    const url = new URL(conProtocolo);
+    if (!url.searchParams.has("width")) {
+      url.searchParams.set("width", "1000");
+    }
+    return url.toString();
+  } catch {
+    return conProtocolo;
+  }
+}
+
+async function descargarImagenLocal(
+  src: string,
+  slugProducto: string,
+  indice: number
+): Promise<string | null> {
+  const urlDescarga = normalizarUrlImagen(src);
+  const res = await fetch(urlDescarga);
+
+  if (!res.ok) return null;
+
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  let ext = ".jpg";
+  if (contentType.includes("png")) ext = ".png";
+  else if (contentType.includes("webp")) ext = ".webp";
+
+  const carpeta = path.join(process.cwd(), "public", "productos", slugProducto);
+  await mkdir(carpeta, { recursive: true });
+
+  const nombreArchivo = `${String(indice + 1).padStart(2, "0")}${ext}`;
+  const rutaAbsoluta = path.join(carpeta, nombreArchivo);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  await writeFile(rutaAbsoluta, buffer);
+
+  return `/productos/${slugProducto}/${nombreArchivo}`;
+}
+
+async function obtenerHandlesDePagina(pagina: number): Promise<string[]> {
+  const urlColeccion = `${BASE_URL}/collections/all-products?page=${pagina}`;
+  const res = await fetch(urlColeccion);
+  if (!res.ok) {
+    throw new Error(`No se pudo leer la colección Página ${pagina} (HTTP ${res.status}).`);
+  }
+  const html = await res.text();
+  const regex = /href="\/collections\/all-products\/products\/([a-z0-9-]+)(?:[?#"]|$)/gi;
+  return [...new Set([...html.matchAll(regex)].map((m) => m[1]!).filter(Boolean))];
+}
+
+async function main() {
+  const { pagina, limite, desde } = parsearArgumentos();
+
+  console.log(`\nLeyendo catálogo público Página ${pagina} desde ${BASE_URL}/collections/all-products?page=${pagina} ...`);
+  const todosHandles = await obtenerHandlesDePagina(pagina);
+  const indiceInicial = Math.max(0, desde - 1);
+  const handles = todosHandles.slice(indiceInicial, indiceInicial + limite);
+
+  if (handles.length === 0) {
+    console.log(`La página ${pagina} (desde #${desde}) no contiene productos.`);
+    return;
+  }
+
+  console.log(
+    `Encontrados ${todosHandles.length} productos en la Página ${pagina} (procesando ${handles.length} desde #${desde}). Preparando taxonomías en Neon...`
+  );
+
+  const db = obtenerDb();
+  const [catsDb, lineasDb, necsDb] = await Promise.all([
+    db.select().from(categorias),
+    db.select().from(lineasProducto),
+    db.select().from(necesidadesPiel),
+  ]);
+
+  const catPorSlug = new Map(catsDb.map((c) => [c.slug, c.id]));
+  const lineaPorSlug = new Map(lineasDb.map((l) => [l.slug, l.id]));
+  const necPorSlug = new Map(necsDb.map((n) => [n.slug, n.id]));
+  const catFallback = catsDb[0]?.id;
+
+  if (!catFallback) {
+    throw new Error("No existen categorías en la BD. Ejecuta npm run db:seed primero.");
+  }
+
+  let creados = 0;
+  let actualizados = 0;
+  let omitidos = 0;
+  let fotosDescargadas = 0;
+
+  for (let idx = 0; idx < handles.length; idx += 1) {
+    const handle = handles[idx]!;
+    await esperar(PAUSA_TIENDA_MS);
+
+    const resJs = await fetch(`${BASE_URL}/products/${handle}.js`);
+    if (!resJs.ok) {
+      console.warn(`  [${idx + 1}/${handles.length}] Omitido (${handle}): HTTP ${resJs.status} al consultar .js`);
+      omitidos += 1;
+      if (resJs.status === 429) {
+        console.warn("  Se detectó límite de tasa del servidor remoto (HTTP 429). Deteniendo cortesmente.");
+        break;
+      }
+      continue;
+    }
+
+    const sp = (await resJs.json()) as ShopifyAjaxProduct;
+    const slug = generarSlug(sp.title) || generarSlug(sp.handle) || `producto-${sp.id}`;
+
+    // Leer página pública del producto para extraer acordeones clínicos (DETAILS, BENEFITS, HOW TO USE, MORE INFO)
+    await esperar(PAUSA_TIENDA_MS);
+    let secciones: SeccionesClinicas = {
+      resumenCorto: "",
+      detalles: "",
+      beneficios: "",
+      modoUso: "",
+      ingredientesClave: "",
+      ingredientesCompletos: "",
+    };
+
+    const resHtml = await fetch(`${BASE_URL}/products/${handle}`);
+    if (resHtml.ok) {
+      const htmlProd = await resHtml.text();
+      secciones = extraerAcordeonesDesdeHtml(htmlProd);
+    } else if (resHtml.status === 429) {
+      console.warn(`  Aviso: HTTP 429 en ficha HTML de ${sp.title}; se guardará sin acordeones por ahora.`);
+    }
+
+    // Fallback si el producto no tenía acordeones pero sí texto en description
+    if (!secciones.detalles && sp.description) {
+      const plano = limpiarHtmlATexto(sp.description);
+      if (plano.length > 20) {
+        secciones.detalles = plano.slice(0, 3500);
+        secciones.resumenCorto = plano.split("\n")[0]?.slice(0, 360) ?? "";
+      }
+    }
+
+    // Descargar hasta MAX_FOTOS_POR_PRODUCTO imágenes locales desde Shopify CDN
+    const fotosLocales: { url: string; ordenVisual: number; esPrincipal: boolean }[] = [];
+    const imagenesOrigen = (sp.images ?? []).slice(0, MAX_FOTOS_POR_PRODUCTO);
+
+    for (let fIdx = 0; fIdx < imagenesOrigen.length; fIdx += 1) {
+      const rutaLocal = await descargarImagenLocal(imagenesOrigen[fIdx]!, slug, fIdx);
+      if (rutaLocal) {
+        fotosLocales.push({
+          url: rutaLocal,
+          ordenVisual: fotosLocales.length,
+          esPrincipal: fotosLocales.length === 0,
+        });
+        fotosDescargadas += 1;
+      }
+      await esperar(PAUSA_CDN_MS);
+    }
+
+    const variantesValidas = (sp.variants ?? [])
+      .filter((v) => typeof v.price === "number" && v.price >= 0)
+      .map((v, vIdx) => ({
+        etiqueta:
+          v.title && v.title.toLowerCase() !== "default title" ? v.title.slice(0, 80) : "Estándar",
+        precioUsd: (v.price / 100).toFixed(2),
+        disponible: Boolean(v.available),
+        ordenVisual: vIdx,
+      }));
+
+    const disponibles = variantesValidas.filter((v) => v.disponible);
+    const fuentePrecio = disponibles.length > 0 ? disponibles : variantesValidas;
+    const precioBaseUsd =
+      fuentePrecio.length > 0
+        ? Math.min(...fuentePrecio.map((v) => Number(v.precioUsd))).toFixed(2)
+        : (sp.price / 100).toFixed(2);
+
+    const hayStock =
+      variantesValidas.length === 0 ? Boolean(sp.available) : disponibles.length > 0;
+    const estadoStock = hayStock ? "disponible" : "agotado";
+
+    const categoriaId = catPorSlug.get(detectarCategoriaSlug(sp)) ?? catFallback;
+    const lineaSlug = detectarLineaSlug(sp);
+    const lineaId = lineaSlug ? (lineaPorSlug.get(lineaSlug) ?? null) : null;
+    const necesidadIds = detectarNecesidadesSlugs(sp, secciones)
+      .map((s) => necPorSlug.get(s))
+      .filter((id): id is string => Boolean(id));
+
+    const posicionGlobal = indiceInicial + idx;
+    const esDestacado = pagina === 1 && posicionGlobal < 8;
+
+    await ejecutarTransaccionAcid(async (tx) => {
+      const existente = await tx
+        .select({ id: productos.id, detalles: productos.detalles })
+        .from(productos)
+        .where(eq(productos.slug, slug))
+        .limit(1);
+
+      let productoId: string;
+
+      if (existente[0]) {
+        productoId = existente[0].id;
+        // Preservar textos en español si ya existía desde el seed, actualizar fotos + variantes + INCI
+        await tx
+          .update(productos)
+          .set({
+            precioBaseUsd,
+            estadoStock,
+            esDestacado: esDestacado || undefined,
+            categoriaId,
+            lineaId,
+            resumenCorto: existente[0].detalles ? undefined : secciones.resumenCorto || null,
+            detalles: existente[0].detalles ? undefined : secciones.detalles || null,
+            beneficios: existente[0].detalles ? undefined : secciones.beneficios || null,
+            modoUso: existente[0].detalles ? undefined : secciones.modoUso || null,
+            ingredientesClave: existente[0].detalles
+              ? undefined
+              : secciones.ingredientesClave || null,
+            ingredientesCompletos: secciones.ingredientesCompletos || null,
+            actualizadoEn: new Date(),
+          })
+          .where(eq(productos.id, productoId));
+        actualizados += 1;
+      } else {
+        const [nuevo] = await tx
+          .insert(productos)
+          .values({
+            slug,
+            nombre: sp.title.trim().slice(0, 180),
+            resumenCorto: secciones.resumenCorto || null,
+            detalles: secciones.detalles || null,
+            beneficios: secciones.beneficios || null,
+            modoUso: secciones.modoUso || null,
+            ingredientesClave: secciones.ingredientesClave || null,
+            ingredientesCompletos: secciones.ingredientesCompletos || null,
+            precioBaseUsd,
+            mostrarPrecio: true,
+            estadoStock,
+            esDestacado,
+            esOferta: false,
+            activo: true,
+            ordenVisual: (pagina - 1) * 36 + posicionGlobal + 1,
+            categoriaId,
+            lineaId,
+          })
+          .returning({ id: productos.id });
+
+        if (!nuevo) throw new Error(`No se pudo insertar ${sp.title}`);
+        productoId = nuevo.id;
+        creados += 1;
+      }
+
+      if (fotosLocales.length > 0) {
+        await tx.delete(imagenesProducto).where(eq(imagenesProducto.productoId, productoId));
+        await tx.insert(imagenesProducto).values(
+          fotosLocales.map((f) => ({
+            productoId,
+            url: f.url,
+            textoAlternativo: sp.title.trim().slice(0, 180),
+            ordenVisual: f.ordenVisual,
+            esPrincipal: f.esPrincipal,
+          }))
+        );
+      }
+
+      const variantesReales =
+        variantesValidas.length > 1 ||
+        (variantesValidas.length === 1 && variantesValidas[0]!.etiqueta !== "Estándar")
+          ? variantesValidas
+          : [];
+
+      if (variantesReales.length > 0) {
+        await tx.delete(variantesProducto).where(eq(variantesProducto.productoId, productoId));
+        await tx.insert(variantesProducto).values(
+          variantesReales.map((v) => ({
+            productoId,
+            ...v,
+          }))
+        );
+      }
+
+      if (necesidadIds.length > 0) {
+        await tx.delete(productoNecesidades).where(eq(productoNecesidades.productoId, productoId));
+        await tx.insert(productoNecesidades).values(
+          necesidadIds.map((necesidadId) => ({
+            productoId,
+            necesidadId,
+          }))
+        );
+      }
+    });
+
+    const infoAcordeones = [
+      secciones.detalles ? "Det" : "",
+      secciones.beneficios ? "Ben" : "",
+      secciones.modoUso ? "Uso" : "",
+      secciones.ingredientesCompletos ? "INCI" : "",
+    ]
+      .filter(Boolean)
+      .join("+");
+
+    console.log(
+      `  [${idx + 1}/${handles.length}] ${sp.title} → $${precioBaseUsd} (${fotosLocales.length} fotos${infoAcordeones ? `, ${infoAcordeones}` : ""})`
+    );
+  }
+
+  console.log(
+    `\nPágina ${pagina} completada: ${creados} nuevos, ${actualizados} actualizados, ${omitidos} omitidos, ${fotosDescargadas} imágenes guardadas en public/productos/.`
+  );
+}
+
+main()
+  .catch((err) => {
+    console.error("Error durante la importación:", err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await cerrarPoolDb();
+  });
