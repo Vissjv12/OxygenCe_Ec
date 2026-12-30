@@ -553,6 +553,16 @@ export default async function StorefrontHomePage() {
                     );
                   })}
                 </div>
+
+                <div className="pt-2 text-center">
+                  <Link
+                    href="/tratamientos"
+                    className="inline-flex items-center gap-2 rounded-[25px] border-2 border-oxy-blue px-7 py-2.5 text-sm font-medium text-oxy-blue transition hover:bg-oxy-blue hover:text-white"
+                  >
+                    <span>Ver página completa de Tratamientos</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
               </ScrollFadeIn>
             </section>
           );

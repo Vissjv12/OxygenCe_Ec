@@ -96,6 +96,16 @@ export function StorefrontFooter({ config, whatsappGeneralHref }: StorefrontFoot
               <li>Envíos a todo el país</li>
               <li>Asesoría directa por WhatsApp</li>
               <li>Productos dermocosméticos originales</li>
+              <li>
+                <Link href="/consulta-piel" className="transition hover:text-oxy-blue">
+                  Consulta de Piel (Quiz)
+                </Link>
+              </li>
+              <li>
+                <Link href="/tratamientos" className="transition hover:text-oxy-blue">
+                  Tratamientos — Oxygen Ecuador
+                </Link>
+              </li>
             </ul>
           </div>
 

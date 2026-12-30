@@ -345,7 +345,7 @@ export function StorefrontHeader({
             )}
 
             {mostrarTratamientos && (
-              <Link href="/#tratamientos_ec" className="pb-3.5 pt-2 transition hover:opacity-75">
+              <Link href="/tratamientos" className="pb-3.5 pt-2 transition hover:opacity-75">
                 Tratamientos
               </Link>
             )}
@@ -412,7 +412,7 @@ export function StorefrontHeader({
                 )}
                 {mostrarTratamientos && (
                   <Link
-                    href="/#tratamientos_ec"
+                    href="/tratamientos"
                     onClick={() => setDrawerMovil(false)}
                     className="block py-1"
                   >
