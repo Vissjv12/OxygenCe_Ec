@@ -20,9 +20,9 @@ next-env.d.ts
 # Carpeta privada de documentacion (no subir a Git)
 documentacion/
 
-# Fotos temporales locales antes de migrar a Cloudinary
+# Fotos locales de productos antes de migrar a Cloudinary
+# (public/sitio/ se conserva versionado porque son los activos ligeros de marca: 4.2 MB)
 public/productos/
-public/sitio/
 
 # Logs y temporales
 npm-debug.log*

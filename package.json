@@ -15,6 +15,7 @@
     "db:seed": "tsx src/core/db/seed.ts",
     "catalog:import": "tsx scripts/importar-pagina-oxy.ts",
     "site:import-assets": "tsx scripts/importar-activos-sitio.ts",
+    "media:migrate-cloudinary": "tsx scripts/migrar-a-cloudinary.ts",
     "test:security": "tsx --test tests/security.test.ts"
   },
   "dependencies": {

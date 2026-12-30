@@ -1,0 +1,27 @@
+# Dependencias y compilaciones previas
+node_modules
+.next
+out
+build
+dist
+*.tsbuildinfo
+
+# Secretos y entorno local (NUNCA incluir en capas Docker — MITRE T1552.001)
+.env
+.env.*
+!.env.example
+
+# Documentación privada, Git y pruebas
+.git
+.gitignore
+documentacion
+tests
+scripts
+
+# Fotos locales de productos (en producción se sirven desde Cloudinary CDN)
+public/productos
+
+# Logs y temporales
+npm-debug.log*
+.DS_Store
+Thumbs.db

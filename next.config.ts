@@ -63,8 +63,13 @@ const securityHeadersPublic = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   poweredByHeader: false,
   allowedDevOrigins: obtenerOrigenesDevLocales(),
+  outputFileTracingExcludes: {
+    "/*": ["./scripts/**/*", "./documentacion/**/*", "./public/productos/**/*", "./tests/**/*"],
+    "next-server": ["./scripts/**/*", "./documentacion/**/*", "./public/productos/**/*", "./tests/**/*"],
+  },
   images: {
     remotePatterns: [
       {
