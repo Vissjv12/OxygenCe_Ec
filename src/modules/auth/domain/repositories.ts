@@ -1,5 +1,6 @@
 import type { TransaccionBD } from "@/core/db";
 import type {
+  EventoCambioProductoResumen,
   EventoSeguridadResumen,
   SesionActivaResumen,
   SesionAdminActiva,
@@ -43,5 +44,6 @@ export interface IRepositorioAuth {
     usuarioId: string,
     limite?: number
   ): Promise<EventoSeguridadResumen[]>;
+  listarCambiosProductosRecientes(limite?: number): Promise<EventoCambioProductoResumen[]>;
   limpiarSesionesExpiradas(tx?: TransaccionBD): Promise<void>;
 }

@@ -1,7 +1,8 @@
-import { and, desc, eq, gt, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import { obtenerDb, type TransaccionBD } from "@/core/db";
 import { registrosAuditoria, sesionesAdmin, usuariosAdmin } from "@/core/db/schema";
 import type {
+  EventoCambioProductoResumen,
   EventoSeguridadResumen,
   SesionActivaResumen,
   SesionAdminActiva,
@@ -182,6 +183,31 @@ export class RepositorioAuthDrizzle implements IRepositorioAuth {
       )
       .orderBy(desc(registrosAuditoria.creadoEn))
       .limit(limite);
+  }
+
+  async listarCambiosProductosRecientes(limite = 150): Promise<EventoCambioProductoResumen[]> {
+    const db = obtenerDb();
+    const filas = await db
+      .select({
+        id: registrosAuditoria.id,
+        accion: registrosAuditoria.accion,
+        tipoEntidad: registrosAuditoria.tipoEntidad,
+        entidadId: registrosAuditoria.entidadId,
+        detalleJson: registrosAuditoria.detalleJson,
+        direccionIp: registrosAuditoria.direccionIp,
+        usuarioNombre: usuariosAdmin.nombre,
+        creadoEn: registrosAuditoria.creadoEn,
+      })
+      .from(registrosAuditoria)
+      .leftJoin(usuariosAdmin, eq(registrosAuditoria.usuarioId, usuariosAdmin.id))
+      .where(inArray(registrosAuditoria.tipoEntidad, ["producto", "producto_lote"]))
+      .orderBy(desc(registrosAuditoria.creadoEn))
+      .limit(limite);
+
+    return filas.map((f) => ({
+      ...f,
+      detalleJson: (f.detalleJson ?? {}) as Record<string, unknown>,
+    }));
   }
 
   async limpiarSesionesExpiradas(tx?: TransaccionBD): Promise<void> {

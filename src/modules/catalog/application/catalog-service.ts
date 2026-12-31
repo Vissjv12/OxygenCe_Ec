@@ -329,18 +329,82 @@ export async function guardarProductoAdmin(
 
   try {
     const resultado = await ejecutarTransaccionAcid(async (tx) => {
+      const previo = d.id ? await repositorioCatalogo.obtenerDetallePorId(d.id, tx) : null;
       const slugBase = generarSlug(d.nombre) || "producto";
       const slugUnico = await repositorioCatalogo.generarSlugDisponible(slugBase, d.id, tx);
 
       const guardado = await repositorioCatalogo.guardarProducto(d, slugUnico, tx);
 
+      const camposModificados: string[] = [];
+      let cambioPrecio = false;
+      let precioAnterior: string | null = null;
+      let precioOfertaAnterior: string | null = null;
+
+      if (previo) {
+        const basePrev = Number(previo.precioBaseUsd).toFixed(2);
+        const baseNuevo = Number(d.precioBaseUsd).toFixed(2);
+        if (basePrev !== baseNuevo) {
+          cambioPrecio = true;
+          precioAnterior = basePrev;
+          camposModificados.push("Precio principal");
+        }
+
+        const ofertaPrev = previo.precioOfertaUsd ? Number(previo.precioOfertaUsd).toFixed(2) : null;
+        const ofertaNueva = d.precioOfertaUsd ? Number(d.precioOfertaUsd).toFixed(2) : null;
+        if (ofertaPrev !== ofertaNueva) {
+          cambioPrecio = true;
+          precioOfertaAnterior = ofertaPrev;
+          camposModificados.push("Precio de oferta");
+        }
+
+        const firmaVarsPrev = previo.variantes
+          .map((v) => `${v.etiqueta}:${Number(v.precioUsd).toFixed(2)}`)
+          .join("|");
+        const firmaVarsNueva = d.variantes
+          .map((v) => `${v.etiqueta}:${Number(v.precioUsd).toFixed(2)}`)
+          .join("|");
+        if (firmaVarsPrev !== firmaVarsNueva) {
+          cambioPrecio = true;
+          camposModificados.push("Tamaños y precios");
+        }
+
+        if (previo.nombre !== d.nombre) camposModificados.push("Nombre");
+        if (previo.activo !== d.activo) camposModificados.push("Visibilidad");
+        if (previo.estadoStock !== d.estadoStock) camposModificados.push("Disponibilidad");
+        if (previo.esOferta !== d.esOferta) camposModificados.push("Estado de oferta");
+        if (previo.mostrarPrecio !== d.mostrarPrecio) camposModificados.push("Mostrar precio");
+        if (
+          (previo.detalles ?? "") !== (d.detalles ?? "") ||
+          (previo.resumenCorto ?? "") !== (d.resumenCorto ?? "")
+        ) {
+          camposModificados.push("Descripción");
+        }
+        if (previo.imagenes.length !== d.imagenes.length) camposModificados.push("Fotos");
+      }
+
+      const accionAuditoria = !d.id
+        ? "PRODUCTO_CREADO"
+        : cambioPrecio
+          ? "PRODUCTO_PRECIO_MODIFICADO"
+          : "PRODUCTO_ACTUALIZADO";
+
       await registradorAuditoria.registrar(
         {
           usuarioId: sesion.usuarioId,
-          accion: d.id ? "PRODUCTO_ACTUALIZADO" : "PRODUCTO_CREADO",
+          accion: accionAuditoria,
           tipoEntidad: "producto",
           entidadId: guardado.id,
-          detalle: { nombre: d.nombre, precioBaseUsd: d.precioBaseUsd },
+          detalle: {
+            nombre: d.nombre,
+            precioBaseUsd: d.precioBaseUsd,
+            precioOfertaUsd: d.precioOfertaUsd,
+            cambioPrecio,
+            precioAnterior,
+            precioNuevo: cambioPrecio ? Number(d.precioBaseUsd).toFixed(2) : null,
+            precioOfertaAnterior,
+            precioOfertaNuevo: d.precioOfertaUsd ? Number(d.precioOfertaUsd).toFixed(2) : null,
+            camposModificados,
+          },
           direccionIp: contexto.direccionIp,
         },
         tx
@@ -378,6 +442,7 @@ export async function alternarBanderaProductoAdmin(
   const contexto = await obtenerContextoPeticion();
 
   await ejecutarTransaccionAcid(async (tx) => {
+    const previo = await repositorioCatalogo.obtenerDetallePorId(id, tx);
     await repositorioCatalogo.alternarBandera(id, campo, valor, tx);
     await registradorAuditoria.registrar(
       {
@@ -385,7 +450,7 @@ export async function alternarBanderaProductoAdmin(
         accion: "PRODUCTO_ACTUALIZADO",
         tipoEntidad: "producto",
         entidadId: id,
-        detalle: { campo, valor },
+        detalle: { nombre: previo?.nombre ?? "Producto", campo, valor },
         direccionIp: contexto.direccionIp,
       },
       tx

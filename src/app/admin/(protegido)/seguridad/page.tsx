@@ -2,11 +2,12 @@ import { KeyRound, ShieldCheck, Smartphone } from "lucide-react";
 import { obtenerPanelSeguridadAdmin } from "@/modules/auth/application/session-service";
 import { ActiveSessionsPanel } from "@/modules/auth/presentation/ActiveSessionsPanel";
 import { ChangePasswordForm } from "@/modules/auth/presentation/ChangePasswordForm";
+import { ProductAuditHistoryPanel } from "@/modules/auth/presentation/ProductAuditHistoryPanel";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminSeguridadPage() {
-  const { sesionActualId, sesionesActivas, eventosRecientes } =
+  const { sesionActualId, sesionesActivas, eventosRecientes, cambiosProductos } =
     await obtenerPanelSeguridadAdmin();
 
   return (
@@ -41,6 +42,8 @@ export default async function AdminSeguridadPage() {
           sesionesActivas={sesionesActivas}
           eventosRecientes={eventosRecientes}
         />
+
+        <ProductAuditHistoryPanel cambios={cambiosProductos} />
       </div>
 
       <div className="space-y-5 lg:sticky lg:top-8 lg:col-span-5">
@@ -56,6 +59,7 @@ export default async function AdminSeguridadPage() {
             <li>• Cierre automático tras 60 minutos de inactividad para proteger tus datos.</li>
             <li>• Contraseñas y datos sensibles protegidos con cifrado de grado bancario.</li>
             <li>• Al cambiar tu contraseña, cualquier otra sesión abierta se cierra al instante.</li>
+            <li>• Cada cambio de precio o edición de producto queda registrado con fecha e IP.</li>
             <li>• Ningún buscador como Google puede indexar ni mostrar tu panel privado.</li>
           </ul>
         </div>

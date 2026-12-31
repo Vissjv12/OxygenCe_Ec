@@ -61,6 +61,7 @@ function traducirEvento(accion: string): { texto: string; alerta: boolean } {
 
 function formatearFecha(fecha: Date): string {
   return new Intl.DateTimeFormat("es-EC", {
+    timeZone: "America/Guayaquil",
     day: "2-digit",
     month: "short",
     hour: "2-digit",

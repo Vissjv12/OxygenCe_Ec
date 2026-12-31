@@ -13,6 +13,7 @@ import {
 } from "@/core/security/password";
 import { limitadorLogin } from "@/core/security/rate-limiter";
 import type {
+  EventoCambioProductoResumen,
   EventoSeguridadResumen,
   ResultadoLogin,
   SesionActivaResumen,
@@ -393,17 +394,20 @@ export async function obtenerPanelSeguridadAdmin(): Promise<{
   sesionActualId: string;
   sesionesActivas: SesionActivaResumen[];
   eventosRecientes: EventoSeguridadResumen[];
+  cambiosProductos: EventoCambioProductoResumen[];
 }> {
   const sesion = await requerirSesionAdmin();
-  const [sesionesActivas, eventosRecientes] = await Promise.all([
+  const [sesionesActivas, eventosRecientes, cambiosProductos] = await Promise.all([
     repositorioAuth.listarSesionesActivasUsuario(sesion.usuarioId),
     repositorioAuth.listarEventosSeguridadRecientes(sesion.usuarioId, 8),
+    repositorioAuth.listarCambiosProductosRecientes(150),
   ]);
 
   return {
     sesionActualId: sesion.sesionId,
     sesionesActivas,
     eventosRecientes,
+    cambiosProductos,
   };
 }
 

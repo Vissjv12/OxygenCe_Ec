@@ -32,6 +32,17 @@ export interface EventoSeguridadResumen {
   creadoEn: Date;
 }
 
+export interface EventoCambioProductoResumen {
+  id: string;
+  accion: string;
+  tipoEntidad: string;
+  entidadId: string | null;
+  detalleJson: Record<string, unknown>;
+  direccionIp: string | null;
+  usuarioNombre: string | null;
+  creadoEn: Date;
+}
+
 export interface ResultadoLogin {
   exito: boolean;
   mensajeError?: string;
